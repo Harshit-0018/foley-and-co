@@ -53,9 +53,15 @@ function draw(samples, position=0, cue={}) {
   const time = s => '0:'+String(Math.floor(s)).padStart(2,'0');
   $('clock').textContent = time(position*secs)+' / '+time(secs);
 }
+let preview=false;
 function enabled(on) {
   all('button,input').forEach(b=>b.disabled=!on);
-  $('start').hidden=on;
+  $('lobby').hidden=on;
+  $('workspace').hidden=!on;
+  $('demo').disabled=on;
+  $('example').hidden=!on || !current?.ai || !current?.cue;
+  $('remix').hidden=!current?.cue;
+  $('remix').disabled=!on || !current?.cue;
   $('start').disabled=on;
   $('save').disabled=!on || !scene;
   $('voice').disabled=$('loop').disabled=!on || !current?.speech || !current?.ai;
@@ -79,6 +85,7 @@ function endLoop(){
   $('loop').textContent='Hands-free';
 }
 function cancel() {
+  caption();
   endLoop();
   listening=null;
   $('voice').textContent='Talk to Felix';
@@ -109,6 +116,8 @@ function forget() {
   $('tracks').textContent='Start with the lead sound. Each extra layer records three seconds.';
   for(const name of ['bed','accent','clearBed','clearAccent','story'])$(name).disabled=true;
   $('take').textContent='00';
+  $('example').hidden=true;
+  $('remix').hidden=true;
   $('cue').textContent='No cue loaded';
   $('script').textContent='Choose a sound to begin a fresh take.';
   draw();
@@ -135,19 +144,49 @@ function display(msg) {
   }
   $('title').textContent=msg.title;
   $('take').textContent=String(msg.takes).padStart(2,'0');
-  $('ending').textContent='Try ending '+(msg.ending?'A':'B')+' ↗';
+  $('ending').textContent='Try ending '+(msg.ending?'A':'B')+' →';
   $('cue').textContent=msg.cue ? (msg.source==='mic'?'Your cue':'Studio knocks')+
     (msg.info.shape?' · '+msg.info.shape:'') : 'No cue loaded';
   all('[data-genre]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.genre===msg.genre)));
   all('[data-fx]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fx===msg.effect)));
-  $('script').textContent=msg.info.lines?.join(' ') || 'Record a cue or try the studio knocks.';
+  const lines=msg.info.lines || [];
+  $('script').textContent=lines.join(' ') || 'Record a cue or try the studio knocks.';
+  if(msg.info.shape && $('script').replaceChildren){
+    const nodes=lines.map(line=>{
+      const node=document.createElement('span');
+      node.textContent=line;
+      return node;
+    });
+    $('script').replaceChildren(nodes[0],' ',nodes[1],' ',nodes[2]);
+  }
+  $('example').textContent=msg.info.chat && msg.info.heard!=='What does my sound mean?'?'Ask about the cue':'Ask about rain';
+  $('hint').textContent=msg.info.chat && msg.cue?'Replay to return to the scene.':!msg.cue ? 'Record a sound or borrow the studio knocks.' :
+    msg.genre==='comedy' ? 'Same cue, new role. Undo to go back or save your mix.' :
+    'Keep the cue. Change the story.';
+  $('remix').textContent=msg.genre==='comedy'?'Try mystery + reverse →':'Try comedy + echo →';
+  caption();
   enabled(true);
+}
+function caption(info={},seconds=0){
+  const part=!info.shape ? -1 : seconds<info.start ? 0 :
+    seconds<info.start+info.duration ? 1 : seconds<info.reveal ? 2 : 3;
+  const text=['Opening','Sound cue','Reaction','Reveal'][part] || '';
+  if($('beat').textContent===text)return;
+  $('beat').textContent=text;
+  const nodes=$('script').children;
+  if(nodes)for(let i=0;i<nodes.length;i++)
+    nodes[i].classList.toggle('active',i===[0,-1,1,2][part]);
 }
 function receive({data}) {
   const msg=JSON.parse(data);
   if (msg.id!==epoch || msg.state==='recording') return;
   if(!msg.cue && current?.cue)forget();
   if(!msg.cue)scene=null;
+  if(preview){
+    preview=false;
+    direct('','2');
+    return;
+  }
   display(msg);
   label.textContent=msg.state==='playing'?'Playing':'Ready';
   const media=msg.events.filter(m=>m.event==='media');
@@ -167,6 +206,8 @@ function receive({data}) {
   source.onended=()=>{
     if(id!==epoch)return;
     source=null;
+    caption();
+    label.textContent='Ready';
     cancelAnimationFrame(animation);
     draw(samples,1,msg.info);
     send('mark',{mark});
@@ -180,12 +221,16 @@ function receive({data}) {
   source.start();
   function tick(){
     if(id!==epoch || !source)return;
+    caption(msg.info,ctx.currentTime-began);
     draw(samples,Math.min(1,(ctx.currentTime-began)/buf.duration),msg.info);
     animation=requestAnimationFrame(tick);
   }
   tick();
 }
 function disconnect(message) {
+  preview=false;
+  caption();
+  $('notice').textContent=message==='Session ended'?'':message;
   cancel();
   if(socket){socket.onclose=null;socket.close();socket=null;}
   ctx?.close();ctx=null;
@@ -194,10 +239,19 @@ function disconnect(message) {
   label.textContent=message;
 }
 $('start').onclick=async()=>{
-  $('start').disabled=true;
+  $('demo').disabled=$('start').disabled=true;
+  $('notice').textContent='';
+  $('lobby').hidden=true;
+  $('workspace').hidden=false;
+  $('hint').textContent=preview?'Preparing your first scene…':'Starting the studio…';
+  $('example').hidden=true;
+  $('remix').hidden=true;
+  $('end').disabled=false;
+  window.scrollTo?.(0,0);
   try {
-    ctx=new AudioContext();
-    await ctx.resume();
+    const device=ctx=new AudioContext();
+    await device.resume();
+    if(ctx!==device)return;
     label.textContent='Connecting locally…';
     const ws=socket=new WebSocket('ws://'+location.host+'/rehearse?view=studio');
     ws.onopen=()=>send('start',{start:{streamSid:sid,mediaFormat:{
@@ -206,6 +260,9 @@ $('start').onclick=async()=>{
     ws.onclose=e=>disconnect(e.reason || 'Disconnected · start again');
   } catch {disconnect('Audio unavailable · try another browser');}
 };
+$('example').onclick=()=>ask(current?.info.chat && current.info.heard!=='What does my sound mean?'?'What does my sound mean?':'How can I make the sound of rain?');
+$('demo').onclick=()=>{preview=true;return $('start').onclick();};
+$('remix').onclick=()=>direct(current?.genre==='comedy'?'mystery reverse':'comedy echo');
 $('end').onclick=()=>disconnect('Session ended');
 window.addEventListener('pagehide',()=>disconnect('Session ended'));
 function ask(text){

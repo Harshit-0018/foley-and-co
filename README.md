@@ -1,8 +1,31 @@
 # Foley & Co.
 
-**A radio play built around the sound you make.** Felix has a locked piano, a midnight deadline and no sound crew. Knock on your desk and hear the knock come back from inside the piano. Then give Felix a new direction and keep the same sound.
+**Make a sound. Change the story.** You're the sound artist in Felix's radio theatre. Three knocks become the secret signal from a locked piano. Keep the recording, change the genre and the same knocks become the verdict of a jury of hens.
 
-[Listen to The Midnight Piano · 14 seconds](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/midnight.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip)
+[Listen to the 35-second demo](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/three-knocks.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip) · [Local setup](#start-the-studio) · [Mobile view](demo/mobile.webp)
+
+![Foley and Co. studio entrance](demo/cover.webp)
+
+## What to listen for
+
+| Time | What happens | How it works |
+| --- | --- | --- |
+| 0:00 | The Midnight Piano | Felix times a scripted reaction to three studio knocks. |
+| 0:14 | The Great Egg Heist | The same cue returns with echo and a new role in a comedy. |
+| 0:27 | Ask Felix about rain | Vosk transcribes a synthetic microphone question. Local Qwen answers from a prop suggestion. |
+
+The reel joins two browser WAV exports and a captured conversation with short pauses between excerpts. The reply uses Piper narration. Processing time is omitted. All audio was produced locally. **No live Twilio call has been tested.**
+
+## Try it in a minute
+
+1. [Start the studio](#start-the-studio) and select **Play the demo**. Follow the highlighted lines. The shaded interval in the waveform marks the cue.
+2. Select **Try comedy + echo**. Hear the same three sounds in a different story. Press **Undo** to recover the first version.
+3. If Qwen is installed, select **Ask about rain**, then **Ask about the cue**. The first reply is generated. The second recalls the cue's role from scene state. Select **Replay** to return to the play.
+4. Choose **Save WAV**. For a personal take, select **Record 3 seconds** and knock twice, pause, then add a louder knock. Listen for the change in Felix's reaction.
+
+The two-scene demo works without a microphone, model downloads or an account. **Open studio** starts a fresh session with Felix's greeting. Optional [local generation](#turn-on-local-generation) and [neural narration](#optional-neural-narration-and-phone-simulation) run on the same machine.
+
+![The first take with a synchronized reveal and cue timeline](demo/rehearsal.webp)
 
 ### Build a three-track scene
 
@@ -10,7 +33,11 @@
 2. Record **+ Ambience** and **+ Accent** separately. Ambience loops quietly and dips behind the lead. The accent plays once. Remove either layer independently. Replacing the lead clears both.
 3. With Qwen enabled, type a prop and choose **Rewrite scene**. Felix asks for a new opening, reaction and ending. **Undo** restores the previous script. Rejected generations leave the current take intact. Listen before exporting as the small model can miss a clue.
 
-### Talk to Felix
+### Earlier audio experiments
+
+These captures document earlier versions of the studio and scripts.
+
+#### Talk to Felix
 
 [Hear the rain-effect conversation](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/felix.mp3)
 
@@ -18,7 +45,7 @@ A synthetic caller asks how to make rain. Chromium takes the microphone input, V
 
 ![Felix answering a spoken question](demo/conversation.webp)
 
-### Hear Felix improvise
+#### Hear Felix improvise
 
 [Red umbrella](demo/ai-375.mp3) · [Singing key](demo/ai-1280.mp3)
 
@@ -43,10 +70,10 @@ python -m uvicorn server:app --host 127.0.0.1 --port 8765
 
 Open [the local studio](http://127.0.0.1:8765/). Keep the terminal open. Stop the server with Ctrl+C.
 
-1. Select **Start rehearsal**, then **Use studio knocks** for a microphone-free run.
+1. Select **Open studio**, then **Use studio knocks** for a microphone-free run.
 2. Pick a genre or type “make it funny”. Switch from **Natural** to **Echo**, **Reverse** or **Low pitch**. The studio always processes the original cue.
 3. Try **Record 3 seconds** with headphones. Leave a moment of quiet and tap twice. A sustained sound gets a different line from Felix.
-4. Choose **Try ending B** to change the final line. **Replay** keeps the take number. **WAV** exports the latest scene locally.
+4. Choose **Try ending B** to change the final line. **Replay** keeps the take number. **Save WAV** exports the latest scene locally.
 5. **Stop** interrupts playback. **Erase take & reset** clears the cue and resets Felix. **End session** closes the socket.
 
 The separate **Speak a direction** shortcut requires browser support for local recognition and an already installed US English speech pack. It requests on-device operation only. There is no download or remote speech fallback. Typed directions work independently.
@@ -61,7 +88,7 @@ python local_ai.py
 python -m uvicorn server:app --host 127.0.0.1 --port 8765
 ```
 
-Select **Start rehearsal** and **Use studio knocks**. Type “a red umbrella” and select **Improvise ending**. You can also send “improvise a singing key” through Direct or supported on-device speech recognition. Look for **Local Qwen** and compare the closing line. Replay preserves the generated ending, Undo restores the prior take, and a new cue drops old takes.
+Select **Open studio** and **Use studio knocks**. Type “a red umbrella” and select **Improvise ending**. You can also send “improvise a singing key” through Direct or supported on-device speech recognition. Look for **Local Qwen** and compare the closing line. Replay preserves the generated ending, Undo restores the prior take, and a new cue drops old takes.
 
 Only the script context and short suggestion enter the local model. No microphone samples are sent to a provider. Generation is limited to one session at a time. If busy, missing or unable to produce usable prose after two attempts, the studio keeps the previous version. Model output can be inconsistent. Review the line before sharing it.
 
@@ -111,9 +138,9 @@ flowchart TD
     A[Microphone or studio cue] --> B[Local WebSocket]
     B --> C[Per-session buffer]
     C --> D[Trim and analyze timing]
-    D --> E[Felix chooses a line]
+    D --> E[Felix selects or generates a line]
     D --> F[Sound treatment]
-    E --> G[Local Flite voices]
+    E --> G[Local Piper or Flite]
     G --> H[Scene mixer]
     F --> H
     H --> I[Playback and WAV export]
@@ -124,7 +151,7 @@ The browser resamples a three-second clip to 8 kHz mono. It sends 20 ms μ-law f
 - **director.py** contains the persona, dialogue rules, scene library and session choices.
 - **sound.py**, **foley.py** and **studio.py** handle signal processing, playback events and narration.
 - **server.py** serves only the studio UI and local WebSocket. **client.js** controls the microphone, waveform, playback and WAV creation.
-- The keypad simulation uses 1 for cue capture, 2 for stock knocks, 3 for replay, 4 through 8 for genres, 9 for ending, * for stop, 0 for reset and # for help.
+- The keypad simulation uses 1 for cue capture, 2 for stock knocks, 3 for replay, 4 through 8 for genres, 9 for ending, * for stop, 0 for reset and # for help. The separate phone stream uses # for voice chat.
 
 ### Verification
 
@@ -134,7 +161,7 @@ Stop the development server first. With Node 24 installed, run the Python suite 
 python verify.py
 ```
 
-The suite exercises 77 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
+The suite exercises 84 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
 
 ### Browser regression
 
@@ -148,7 +175,9 @@ python browser_check.py
 
 If the Playwright download is unavailable, set `CHROMIUM_PATH` to a working Chromium executable. The Phase 7 Linux run used Chromium 158. Set `REQUIRE_AI=1` to require an AI ending, layer recording, full rewrite, WAV export and layer removal. Set `CAPTURE_DIR` to an existing directory to keep screenshots and WAV files. The test exercises desktop and mobile widths with a synthetic microphone, playback, export, reset and session teardown. A mobile viewport does not validate mobile hardware.
 
-Run `python make_preview.py` with the FFmpeg libmp3lame encoder to rebuild the scripted preview.
+Run `python demo_check.py` against the local server to check the guided demo at widths of 320, 375 and 1280 pixels. The test blocks microphone access, uses the keyboard, checks all four playback stages and verifies the exported audio, remix and undo. It also tests the guided Qwen exchange if loaded. Run `python make_preview.py` for a separate scripted Flite clip.
+
+To rebuild the 35-second reel, point `CAPTURE_DIR` at an empty temporary directory. With the three models loaded, run `python demo_check.py` and `python conversation_check.py` against the local studio. Then run `python make_showreel.py PATH_TO_CAPTURE_DIR`. This overwrites `demo/three-knocks.mp3` using the synthetic test outputs. Exact duration and wording can vary.
 
 With both models loaded and the local server running, `python conversation_check.py` runs a second Chromium test with a synthesized question routed through the microphone. It checks transcription, model output, spoken playback, hands-free restart, interruption, follow-up context, scene recall, replay and reset at two widths. Set `CHROMIUM_PATH` if using a custom browser. No real call is made.
 

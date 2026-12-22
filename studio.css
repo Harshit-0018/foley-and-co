@@ -58,3 +58,78 @@ footer{margin:25px 0;padding-top:15px;border-top:1px solid var(--fine);color:#55
 .layers button{font-size:12px;padding:9px 8px;margin:3px 0}
 #story{margin-top:12px}
 .layers .row{color:#173c34}.layers button:enabled:hover{background:#e4efe9;color:#143b30}
+
+/* Rehearsal entrance */
+[hidden]{display:none!important}
+.cover{display:grid;grid-template-columns:1.18fr 1fr;align-items:center;gap:4%;margin:44px 0}
+.pitch h1{font-size:clamp(45px,5.7vw,79px);line-height:1.04;margin:19px 0 20px;letter-spacing:-.05em}
+.pitch em{color:var(--sea)}
+.pitch p{max-width:460px;color:#405750;font-size:clamp(16px,1.5vw,19px);line-height:1.6}
+.poster{display:block;width:100%;border-radius:50% 50% 18px 18px/46% 46% 18px 18px;box-shadow:0 9px 0 #e5dfcd}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin:28px 0 13px}
+.actions button{padding:15px 21px;border-color:var(--sea)}
+#demo{background:var(--rust);color:#fff;border-color:var(--rust)}
+#demo:hover{background:#903015}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:4%;border-top:1px solid var(--fine);padding:25px 0 12px}
+.how>div{position:relative;padding-left:42px}
+.how span{position:absolute;left:0;top:0;font:bold 12px monospace;color:var(--rust);background:#f5e3d5;border-radius:50%;padding:9px}
+.how h2{margin:3px 0 6px}
+.how p{font-size:14px;margin:0;color:#485e58;line-height:1.55}
+#guide{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#e1ebe1;border-radius:12px;color:#154b41;font-size:14px;margin-bottom:12px}
+#remix{background:#fffdf7;color:var(--ink);font-size:13px;flex-shrink:0}
+#remix:hover{background:var(--sea);color:white}
+#beat{color:var(--sea);font-weight:700}
+#script{overflow-wrap:anywhere;margin:10px 0 15px;min-height:74px}
+#script span{border-radius:4px}
+#script .active{background:#ffe4ae;box-shadow:0 0 0 2px #ffe4ae}
+summary{cursor:pointer;font-size:13px;color:var(--sea);font-weight:600}
+details{margin-top:16px}
+aside{align-self:start}
+.deck{padding:21px 24px}
+canvas{height:102px}
+.intro{margin:22px 0 18px}
+.paper{margin-top:14px}
+.pills button{min-height:42px}
+#erase{min-height:42px}
+#voice,#loop{margin-top:4px}
+@media(max-width:820px){
+.cover{grid-template-columns:1fr 36%;gap:12px;margin:32px 0}
+.how{gap:18px}
+.how>div{padding:0}
+.how span{display:inline-block;position:static}
+#guide{order:-2;margin:0;flex-wrap:wrap}
+.deck{padding:16px}
+.controls{margin-top:14px}
+.controls button{flex:1 1 auto;padding:12px 7px}
+aside{width:100%}
+}
+@media(max-width:640px){
+.cover{grid-template-columns:1fr;margin:24px 0;gap:25px}
+.pitch h1{font-size:clamp(36px,11vw,58px);margin:13px 0}
+.pitch p{margin:0}
+.actions{margin:18px 0 8px;gap:7px}
+.actions button{flex:auto;padding:14px 8px;font-size:13px}
+.poster{width:min(93%,360px);margin:auto}
+.how{grid-template-columns:1fr}
+.how>div{padding-left:42px}
+.how span{position:absolute}
+.intro h1{font-size:30px}
+#end{font-size:12px;padding:10px}
+#guide{gap:7px}
+#guide button{width:100%}
+#script{font-size:19px}
+#improvise,#story{padding:12px 8px;font-size:13px}
+}
+.triangle{display:inline-block;border-width:5px 0 5px 8px;border-style:solid;border-color:transparent transparent transparent currentColor;margin-right:6px}
+.tools #dialogue{border:0;padding-top:0}
+#heard:empty{display:none}
+.tools{padding-top:17px}
+.transcript{padding-block:18px}
+.transcript #script{margin-bottom:0}
+#notice{color:var(--rust)}
+@media(max-width:820px){.transcript{order:-1}.transcript #script{min-height:0}}
+#guide{flex-wrap:wrap}
+#hint{flex:1 1 165px}
+#example{font-size:13px;background:#165b4e;color:white}
+#example:hover{background:#123b32}
+@media(max-width:640px){#hint{flex-basis:100%}#guide button{width:auto;flex:1;padding:10px 5px;font-size:12px}}

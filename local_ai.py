@@ -44,7 +44,7 @@ def clean(text):
     stripped = text.strip().strip('"“”').replace('’', "'")
     if not stripped.isascii() or not re.fullmatch(r"[A-Za-z .,!?'-]+", stripped):
         return None
-    line = ' '.join(stripped.replace("'", '').replace('-', ' ').split())
+    line = ' '.join(re.sub(r"(?<![A-Za-z])'|'(?![A-Za-z])", "", stripped).replace('-', ' ').split())
     if not 4 <= len(line.split()) <= 27 or len(line) > 155:
         return None
     if re.match(r'(?i)(here|sure|assistant|felix|ending|as an ai)\b',line):
@@ -62,6 +62,7 @@ def spoken_line(raw):
     raw = re.sub(r"(?i)\b(it|that|there|what|he|she)'s\b",r"\1 is",raw)
     raw = re.sub(r"(?i)\blet's\b",'Let us',raw)
     raw = re.sub(r"(?i)\byou're\b",'you are',raw)
+    raw = re.sub(r"(?i)\b(could|did|would|should|do|does|was|were|is|are|had|has|have)n'?t\b",r"\1 not",raw)
     raw = re.sub(r',+([.!?])',r'\1',raw.lstrip('., '))
     first = re.split(r'(?<=[.!?])\s+',raw)[0]
     return clean(first) or clean(raw)
@@ -93,8 +94,13 @@ class Writer:
                      'wind':'Blow gently across an empty bottle.',
                      'cup':'Tap the rim with a pencil, then damp the ring with your palm.',
                      'fire':'Crumple cellophane slowly to make a crackling sound.'}
-            tip = next((v for k,v in notes.items() if k in question.lower().split()
-                        or k in re.findall('[a-z]+',question.lower())), '')
+            words = set(re.findall('[a-z]+', question.lower()))
+            topic = next((k for k in notes if k in words), None)
+            tip = notes.get(topic,'')
+            anchors = {'rain':{'box','rice'}, 'wind':{'bottle'}, 'thunder':{'cardboard','sheet'},
+                       'footsteps':{'shoe','shoes','board'}, 'fire':{'cellophane','crumple'},
+                       'cup':{'pencil','rim','cup','tap'}}
+            practical = bool(tip and words & {'how','use','make','create','imitate','simulate','suggest'})
             messages = [{'role':'system','content':(
                 'You are Felix, the playful director of a radio theatre. '
                 'Your job is making sound effects for radio. Use household objects for sounds. '
@@ -115,14 +121,21 @@ class Writer:
             if tip and not question.lower().startswith(('what did', 'what object','which')):
                 question += ' Use this prop idea in your own words: '+tip
             messages.append({'role':'user','content':question})
-            for temperature in (.25,.5):
+            instruction = ' '.join(re.findall('[a-z]+',messages[0]['content'].split('Current rehearsal:')[0].lower()))
+            for seed,temperature in enumerate((.25,.5),start=42):
                 result = self.model.create_chat_completion(
-                    messages=messages, max_tokens=55, temperature=temperature,
+                    messages=messages, seed=seed, max_tokens=55, temperature=temperature,
                     repeat_penalty=1.12, stop=['\n'])
                 choice = result['choices'][0]
                 reply = spoken_line(choice['message']['content'])
-                if reply and (not turns or reply != turns[-1][1]):
-                    return reply
+                if not reply or (turns and reply == turns[-1][1]):
+                    continue
+                tokens = re.findall('[a-z]+',reply.lower())
+                if any(' '.join(tokens[i:i+5]) in instruction for i in range(len(tokens)-4)):
+                    continue
+                if practical and not set(tokens).intersection(anchors[topic]):
+                    continue
+                return reply
             return None
         finally:
             self.lock.release()
@@ -185,7 +198,7 @@ class Writer:
                 answer = response['choices'][0]
                 if answer['finish_reason'] != 'stop':
                     continue
-                line = clean(answer['message']['content'])
+                line = story_line(answer['message']['content'])
                 if line and all(fragment.lower().rstrip('.') not in line.lower() for fragment in lines):
                     return line
             return None

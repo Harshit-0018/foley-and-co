@@ -3,7 +3,7 @@ import audioop
 import functools
 import subprocess
 from conversation import Dialogue
-from director import Director, PLAYS, GENRES, WELCOME, directions
+from director import cue_line, Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
 from sound import profile, transform, trim, measure, reaction, layer_mix
 
@@ -13,7 +13,8 @@ WINDOW = 3 * RATE * 2
 
 @functools.lru_cache(maxsize=96)
 def speak(line):
-    # Script only. Do not interpolate transcripts into a filter graph.
+    # Strip apostrophes at the Flite boundary, keeping them in the transcript.
+    line = line.replace("'", "")
     if not all(ch.isalpha() or ch in ' .?!,' for ch in line):
         raise ValueError('Unexpected script punctuation')
     cast = {'mystery': 'awb', 'comedy': 'slt', 'fantasy': 'slt',
@@ -29,7 +30,7 @@ def speak(line):
 def compose(director, cue, voice, custom=None, layers=None):
     facts = measure(cue)
     first, middle, last = director.lines(facts['shape'])
-    middle = reaction(facts, middle)
+    middle = cue_line(director.genre, facts)
     lines = (first, middle, custom or last)
     if isinstance(custom, tuple):
         lines = custom
@@ -43,7 +44,10 @@ def compose(director, cue, voice, custom=None, layers=None):
     pcm = opening + gap + mix(bed, clip, 800) + gap + observation + gap + ending
     duration = len(clip)/(2*RATE)
     pcm = layer_mix(pcm, layers, start, duration)
-    return pcm, dict(lines=lines, **facts, start=start, duration=duration)
+    scale = 2 * RATE
+    reveal = (len(pcm)-len(ending))/scale
+    return pcm, dict(lines=lines, **facts, start=start, duration=duration,
+                     response=reveal-(len(gap)+len(observation))/scale, reveal=reveal)
 
 
 def render(genre, cue, voice=speak):
@@ -140,6 +144,7 @@ class Call:
                    f'Cue: {shape}. Audible groups: {count}. ')
         if self.cue:
             lines = d.lines(shape)
+            lines = (lines[0],cue_line(d.genre,measure(self.cue)),lines[2])
             script = self.custom if isinstance(self.custom,tuple) else (*lines[:2],self.custom or lines[2])
             context += 'Scene: ' + ' '.join(script)
             context += f' Mood: {self.persona}. Tracks: {list(self.layers)}.'
@@ -153,6 +158,12 @@ class Call:
             generated = False
         elif query.startswith(('what scene','which scene','what is the scene','what are we making','what is our scene')):
             line = f'We are staging {PLAYS[d.genre].title}. The genre is {d.genre}.'
+            generated = False
+        elif query in ('why that sound','why those knocks','why did you choose that','what does my sound mean','what does the sound mean','what does my cue mean'):
+            if self.cue:
+                line = cue_line(d.genre,measure(self.cue)) if not isinstance(self.custom,tuple) else self.custom[1]
+            else:
+                line = 'Give me a sound first. I will find it a part.'
             generated = False
         elif query.startswith(('what sound did','what did you hear','what is my cue','what was my cue')):
             line = (f'Your cue sounds like a {shape} sound. The effect is {d.effect}.'
@@ -174,6 +185,7 @@ class Call:
         out = self.direct('stop')
         d = self.director
         lines = d.lines(profile(self.cue)[0])
+        lines = (lines[0],cue_line(d.genre,measure(self.cue)),lines[2])
         ending = None
         if self.writer:
             try:

@@ -16,21 +16,21 @@ class Script:
 PLAYS = {
     'mystery': Script(
         'The Midnight Piano',
-        'Midnight. The piano was locked. Then something inside it made a sound.',
-        ('I turned the key. On the strings lay a tiny invitation to my own funeral.',
-         'I answered in the same rhythm. Upstairs, a second piano answered me.'),
-        ('One signal. Just like the inspector promised.', 'A code. I wrote down the rhythm.',
-         'A secret, scraping its way out.')),
+        'Midnight. I locked the piano. Then I heard this from inside.',
+        ('I lifted the lid. A tiny hand passed me the key I was still holding.',
+         'I knocked back. The lid opened. Now I was the one inside.'),
+        ('One tap. Our signal to open up.', 'A code. I wrote down the rhythm.',
+         'A long shiver ran through the keys.')),
     'comedy': Script(
         'The Great Egg Heist',
-        'The mayor demanded to see the stolen eggs. From the chicken coop came a reply.',
+        'The mayor called the court to order. Who stole the eggs?',
         ('A hen handed him a receipt. He had eaten the evidence for breakfast.',
          'The eggs walked out in tiny hats. They were on strike.'),
-        ('One objection from the back row.', 'The jury of hens voted unanimously.',
+        ('One objection from the chicken coop.', 'The jury of hens voted unanimously.',
          'The whole coop erupted in protest.')),
     'fantasy': Script(
         'A Knight in a Teacup',
-        'At dawn a dragon put the kettle on. Listen. Something stirred in the teacup.',
+        'The dragon took a sip. Something in the teacup fought back.',
         ('Out climbed a knight, demanding a rematch. The dragon offered him a biscuit.',
          'The tea turned into an ocean. A tiny ship sailed straight for the sugar.'),
         ('A very small challenge.', 'A marching band, no bigger than a spoon.',
@@ -44,7 +44,7 @@ PLAYS = {
          'The whole desert seemed to be moving.')),
     'space': Script(
         'The Moon Has Mail',
-        'A parcel arrived from the far side of the moon. Before I could open it, I heard this.',
+        'A parcel arrived from the far side of the moon. It wanted out.',
         ('Inside was the missing half of the moon. The postage was astronomical.',
          'The box unfolded into a staircase. At the top, Earth was waiting for delivery.'),
         ('One small sound for a parcel.', 'A countdown, in a language made of beats.',
@@ -53,7 +53,7 @@ PLAYS = {
 
 GENRES = {'4': 'mystery', '5': 'comedy', '6': 'fantasy', '7': 'western', '8': 'space'}
 EFFECTS = ('natural', 'echo', 'reverse', 'low')
-WELCOME = 'Felix here! Can you knock three times for our detective?'
+WELCOME = 'Felix here! Press record, then knock three times. Or borrow my knocks.'
 RETRY = 'I missed that cue. Leave a little silence, then make a sound. Or borrow mine.'
 HELP = 'Try comedy with an echo. Say undo to go back, or replay to hear it again.'
 EMPTY = 'The tape is empty. Choose studio knocks or record a cue first.'
@@ -148,3 +148,29 @@ class Director:
             self.misses += 1
             return RETRY if self.misses == 1 else 'Still too quiet. Try a sharp clap near the microphone, or use my studio knocks.'
         return {'help': HELP, 'unknown': UNKNOWN, 'intro': INTRO}.get(command, EMPTY)
+
+
+# The cue belongs to the player. Assign it a dramatic role, never a guessed source.
+BEATS = {
+    'mystery': ('That was our secret knock.', 'Someone knew our secret knock.'),
+    'comedy': ('The jury of hens had a verdict.', 'The jury of hens was divided.'),
+    'fantasy': ('The spoon saluted.', 'The sugar cubes stood to attention.'),
+    'western': ('The station clock started again.', 'The station clock skipped a year.'),
+    'space': ('The parcel knew my launch code.', 'The parcel was counting backwards.'),
+}
+
+
+def cue_line(genre, facts):
+    play = PLAYS[genre]
+    if facts['shape'] != 'rhythm':
+        return play.reactions[0 if facts['shape']=='single' else 2]
+    n = facts['count']
+    count = 'Zero One Two Three Four Five Six Seven Eight Nine Ten'.split()
+    pace = {'quick':' quick','slow':' slow'}.get(facts['timing'],'')
+    line = (count[n] if n < len(count) else 'So many') + pace + ' beats.'
+    if facts['accent']:
+        line += ' The last one shook the floor!'
+    elif facts['timing']=='pause':
+        line += ' That pause gave it away.'
+    surprise = facts['accent'] or facts['timing']=='pause' or n%2==0
+    return line+' '+BEATS[genre][int(surprise)]
