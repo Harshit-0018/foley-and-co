@@ -40,10 +40,14 @@ def trim(pcm):
     return audioop.mul(part, 2, min(8, 24000/audioop.max(part, 2)))
 
 
-def compose(director, cue, voice):
+def compose(director, cue, voice, custom=None):
     shape, count = profile(cue)
     lines = director.lines(shape)
-    opening, observation, ending = map(voice, lines)
+    if custom:
+        lines = (*lines[:2], custom)
+    opening, observation = map(voice, lines[:2])
+    # Do not keep personalized narration in the shared script cache.
+    ending = speak.__wrapped__(custom) if custom and voice is speak else voice(lines[2])
     gap = bytes(RATE // 2)
     clip = transform(cue, director.effect)
     bed = bytes(len(clip) + len(gap))
@@ -58,7 +62,8 @@ def render(genre, cue, voice=speak):
 
 
 class Call:
-    def __init__(self, voice=speak, welcome=WELCOME):
+    def __init__(self, voice=speak, welcome=WELCOME, writer=None):
+        self.writer = writer
         self.welcome = welcome
         self.voice = voice
         self.serial = 0
@@ -70,6 +75,7 @@ class Call:
         return self.director.genre
 
     def erase(self):
+        self.custom = None
         self.history = []
         self.director = Director()
         self.buffer = self.cue = b''
@@ -84,6 +90,7 @@ class Call:
     def snapshot(self):
         d = self.director
         return dict(state=self.state, genre=d.genre, cue=bool(self.cue),
+                    ai=self.writer is not None, generated=bool(self.custom),
                     title=PLAYS[d.genre].title, effect=d.effect, ending=d.ending,
                     takes=d.takes, canUndo=bool(self.history), source=self.source, info=self.info)
 
@@ -102,17 +109,40 @@ class Call:
         return self.play(self.voice(line))
 
     def perform(self, replay=False):
-        pcm, self.info = compose(self.director, self.cue, self.voice)
+        pcm, self.info = compose(self.director, self.cue, self.voice, self.custom)
         if not replay:
             self.director.takes += 1
         return self.play(pcm)
 
+    def improvise(self, note):
+        if not isinstance(note, str) or len(note) > 160:
+            raise ValueError('Invalid suggestion')
+        if not self.cue:
+            return self.direct('replay')
+        out = self.direct('stop')
+        d = self.director
+        lines = d.lines(profile(self.cue)[0])
+        ending = None
+        if self.writer:
+            try:
+                ending = self.writer(d.genre, lines, note)
+            except (ValueError, RuntimeError, OSError, TypeError, KeyError, IndexError):
+                ending = None
+        if ending and ending != self.custom:
+            self.history = self.history[-7:] + [(d.genre, d.effect, d.ending, self.custom)]
+            self.custom = ending
+        out += self.perform()
+        if not ending:
+            self.info['fallback'] = True
+        return out
+
     def direct(self, command, more=()):
         # Save only direction settings. Never retain superseded microphone audio.
         d = self.director
-        previous = (d.genre, d.effect, d.ending)
+        previous = (d.genre, d.effect, d.ending, self.custom)
         if command in ('stock', 'capture'):
             self.history.clear()
+            self.custom = None
         out = [self.send('clear')] if self.pending else []
         self.pending = None
         self.buffer = b''
@@ -135,11 +165,13 @@ class Call:
             if command == 'undo':
                 if not self.history:
                     return out + self.say('No earlier direction on this tape. Try a different genre.')
-                d.genre, d.effect, d.ending = self.history.pop()
+                d.genre, d.effect, d.ending, self.custom = self.history.pop()
             else:
                 for action in (command, *more):
                     d.direct(action)
-                if self.cue and command != 'stock' and previous != (d.genre, d.effect, d.ending):
+                if d.genre != previous[0] or d.ending != previous[2]:
+                    self.custom = None
+                if self.cue and command != 'stock' and previous != (d.genre, d.effect, d.ending, self.custom):
                     self.history = self.history[-7:] + [previous]
             if self.cue:
                 out += self.perform(command == 'replay')
@@ -168,8 +200,13 @@ class Call:
             if self.pending and msg['mark']['name'] == self.pending:
                 self.pending = None
                 self.state = 'ready'
+        elif event == 'improvise':
+            return self.improvise(msg.get('text',''))
         elif event == 'direction':
-            command, *more = directions(msg['text'])
+            text = msg['text']
+            if isinstance(text, str) and text.lower().split()[:1] == ['improvise']:
+                return self.improvise(text.strip()[9:].strip())
+            command, *more = directions(text)
             return self.direct(command, more)
         elif event == 'dtmf':
             actions = {**GENRES, '1': 'capture', '2': 'stock', '3': 'replay',

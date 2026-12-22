@@ -4,11 +4,17 @@
 
 [Listen to The Midnight Piano · 14 seconds](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/midnight.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip)
 
-The preview uses synthetic studio knocks with echo. Listen around 5 seconds for the cue.
+### Hear Felix improvise
+
+[Red umbrella](demo/ai-375.mp3) · [Singing key](demo/ai-1280.mp3)
+
+These two takes came from Chromium with synthetic microphone input. The opening and sound analysis are scripted. A local Qwen model wrote each final line from the scene, timing observation and a short suggestion. Flite voices read the result. The first preview above uses a scripted ending.
+
+![Desktop rehearsal with a generated ending](demo/studio.webp)
 
 ## Track 2 · Local rehearsal
 
-This build runs entirely on your computer after prerequisites are installed. It uses an original script library, a director with explicit commands and a small local TF-IDF nearest-neighbor genre classifier, local FFmpeg Flite voices and a simulated phone audio stream. It has no deployed phone number, generative model or billing integration. The actual Twilio call is still pending.
+This build runs entirely on your computer after prerequisites are installed. It uses an original script library, a director with explicit commands and a small local TF-IDF nearest-neighbor genre classifier, local FFmpeg Flite voices and a simulated phone audio stream. Optional CPU generation runs via llama.cpp. No hosted AI, API key, billing integration or deployed phone number is involved. Live Twilio testing is pending.
 
 ### Start the studio
 
@@ -31,6 +37,20 @@ Open [the local studio](http://127.0.0.1:8765/). Keep the terminal open. Stop th
 
 The optional **Speak a direction** button requires browser support for local recognition and an already installed US English speech pack. It requests on-device operation only. There is no download or remote speech fallback. Typed directions work independently.
 
+### Turn on local generation
+
+Stop the server. In the same Python 3.12 environment, install the optional CPU runtime and download the [Qwen2.5 0.5B Instruct GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) model once. The installer verifies the 491,400,032-byte file against its SHA-256 digest. Weights stay outside Git in your home directory under `.cache/foley`. Set `FOLEY_MODEL` for an alternate path to the same verified model.
+
+```sh
+python -m pip install -r requirements-ai.txt
+python local_ai.py
+python -m uvicorn server:app --host 127.0.0.1 --port 8765
+```
+
+Select **Start rehearsal** and **Use studio knocks**. Type “a red umbrella” and select **Improvise ending**. You can also send “improvise a singing key” through Direct or supported on-device speech recognition. Look for **Local Qwen** and compare the closing line. Replay preserves the generated ending, Undo restores the prior take, and a new cue drops old takes.
+
+Only the script context and short suggestion enter the local model. No microphone samples are sent to a provider. Generation is limited to one session at a time. If busy, missing or unable to produce usable prose after two attempts, the studio keeps the previous version. Model output can be inconsistent. Review the line before sharing it.
+
 ### Direct a scene
 
 | Direction | Studio response |
@@ -46,7 +66,7 @@ The optional **Speak a direction** button requires browser support for local rec
 
 Combine choices in a single take. Try “make it funny with an echo and change the ending”, then press **Undo**. Felix remembers up to eight settings changes for the current cue. Replacing or deleting a cue clears that history.
 
-The classifier fits a small hand-written phrase collection in memory. It can suggest a genre from words like “astronaut” or “sheriff”. Close or weak matches are left unresolved. It cannot choose to record or erase. The response lines themselves are scripted.
+The classifier fits a small hand-written phrase collection in memory. It can suggest a genre from words like “astronaut” or “sheriff”. Close or weak matches are left unresolved. It cannot choose to record or erase. The genre classifier is separate from the optional generative model.
 
 Timing analysis distinguishes a single impact, a rhythm and a sustained sound. It does not identify the object that produced the sound.
 
@@ -80,9 +100,21 @@ Stop the development server first. With Node 24 installed, run the Python suite 
 python verify.py
 ```
 
-The suite exercises 47 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
+The suite exercises 56 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
 
-Optional checks with the development server running include `python browser_check.py` using Playwright and Chromium with a synthetic microphone. Real browser audio, local recognition availability and physical phone behavior still require device testing. To regenerate the preview, run `python make_preview.py` with the FFmpeg libmp3lame encoder.
+### Browser regression
+
+With the server running in another terminal, run the following commands.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium --only-shell
+python browser_check.py
+```
+
+If the Playwright download is unavailable, set `CHROMIUM_PATH` to a working Chromium executable. Our Linux test used the headless Chromium 143 binary from `@sparticuz/chromium@143.0.4`. Set `REQUIRE_AI=1` to require a generated ending. Set `CAPTURE_DIR` to an existing directory to keep screenshots and WAV files. The test exercises desktop and mobile widths with a synthetic microphone, playback, export, reset and session teardown. A mobile viewport does not validate mobile hardware.
+
+Run `python make_preview.py` with the FFmpeg libmp3lame encoder to rebuild the scripted preview.
 
 ### Phone simulation
 

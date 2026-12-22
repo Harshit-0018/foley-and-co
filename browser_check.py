@@ -1,14 +1,43 @@
-"""Optional Chromium check. Run with the server active. No real mic required."""
+"""Exercise Chromium with a repeatable, synthetic microphone signal."""
 import os
-from playwright.sync_api import sync_playwright, expect
+import tempfile
+import shutil
+import wave
+from pathlib import Path
 
-with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'), args=[
-        '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
-    for width in (375, 1280):
-        page = browser.new_page(viewport={'width': width, 'height': 840})
+from playwright.sync_api import sync_playwright, expect
+from foley import knocks
+
+with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
+    sample = Path(folder)/'test.wav'
+    with wave.open(str(sample),'wb') as out:
+        out.setparams((1,2,8000,0,'NONE','NONE'))
+        out.writeframes(knocks()*8)
+    executable = os.getenv('CHROMIUM_PATH')
+    flags = ['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
+             '--use-file-for-fake-audio-capture='+str(sample)]
+    try:
+        browser = p.chromium.launch(executable_path=executable,args=flags)
+    except Exception as exc:
+        if executable or "Executable doesn't exist" not in str(exc):
+            raise
+        for candidate in ('google-chrome','chromium','chromium-browser','msedge'):
+            try:
+                path = shutil.which(candidate)
+                if path:
+                    browser = p.chromium.launch(executable_path=path,args=flags)
+                    break
+            except Exception:
+                continue
+        else:
+            raise RuntimeError('Install Playwright Chromium or set CHROMIUM_PATH to a working executable') from exc
+
+
+    print('Chromium',browser.version)
+    for width in (375,1280):
+        page = browser.new_page(viewport={'width':width,'height':940})
         errors = []
-        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.on('pageerror',lambda e: errors.append(str(e)))
         page.goto('http://127.0.0.1:8765/')
         page.click('#start')
         expect(page.locator('#stock')).to_be_enabled()
@@ -18,17 +47,40 @@ with sync_playwright() as p:
         expect(page.locator('#title')).to_have_text('The Great Egg Heist')
         page.click('[data-fx="reverse"]')
         expect(page.locator('[data-fx="reverse"]')).to_have_attribute('aria-pressed','true')
-        with page.expect_download() as dl:
-            page.click('#save')
-        assert dl.value.path().read_bytes()[:4] == b'RIFF'
         page.click('#erase')
         expect(page.locator('#save')).to_be_disabled()
         page.click('#mic')
         expect(page.locator('#status')).to_contain_text('Recording')
-        expect(page.locator('#status')).to_have_text('Playing',timeout=15000)
+        expect(page.locator('#cue')).to_contain_text('Your cue',timeout=15000)
+        expect(page.locator('#status')).to_have_text('Playing')
+        if os.getenv('REQUIRE_AI') or page.is_enabled('#improvise'):
+            expect(page.locator('#improvise')).to_be_enabled()
+            page.fill('#direction','a red umbrella' if width==375 else 'a singing key')
+            page.click('#improvise')
+            expect(page.locator('#aiStatus')).to_contain_text('Local Qwen',timeout=30000)
+            script = page.inner_text('#script')
+            print(width,script)
+            page.click('#replay')
+            expect(page.locator('#status')).to_have_text('Playing')
+            assert page.inner_text('#script') == script
+            if os.getenv('CAPTURE_DIR'):
+                page.evaluate('window.scrollTo(0,0)')
+                page.screenshot(path=Path(os.environ['CAPTURE_DIR'])/f'studio-{width}.png',full_page=True)
+        else:
+            expect(page.locator('#aiStatus')).to_contain_text('Scripted mode')
+        with page.expect_download() as dl:
+            page.click('#save')
+        with wave.open(str(dl.value.path()),'rb') as wav:
+            assert wav.getframerate()==8000 and wav.getnframes()>32000
+            print(width,'WAV seconds',wav.getnframes()/8000)
+        if os.getenv('CAPTURE_DIR'):
+            dl.value.save_as(Path(os.environ['CAPTURE_DIR'])/f'take-{width}.wav')
+        if page.is_enabled('#undo'):
+            page.click('#undo')
+            expect(page.locator('#aiStatus')).to_contain_text('Scripted take')
         page.click('#end')
         expect(page.locator('#status')).to_have_text('Session ended')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        assert not errors, errors
+        assert not errors,errors
         page.close()
     browser.close()

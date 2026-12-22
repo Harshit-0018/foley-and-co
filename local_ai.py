@@ -1,0 +1,89 @@
+"""Local CPU inference. Only the explicit setup command makes a download."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import threading
+import urllib.request
+from tempfile import NamedTemporaryFile
+
+NAME = 'qwen2.5-0.5b-instruct-q4_k_m.gguf'
+URL = 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/' + NAME
+SHA = '74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db'
+PATH = Path(os.environ.get('FOLEY_MODEL', Path.home()/'.cache'/'foley'/NAME))
+
+
+def check(path):
+    with path.open('rb') as src:
+        if hashlib.file_digest(src, 'sha256').hexdigest() != SHA:
+            raise ValueError('Unexpected model checksum')
+
+
+def install():
+    if PATH.exists():
+        check(PATH)
+        return
+    PATH.parent.mkdir(exist_ok=True, parents=True)
+    with NamedTemporaryFile(dir=PATH.parent, delete=False) as tmp:
+        part = Path(tmp.name)
+    try:
+        with urllib.request.urlopen(URL, timeout=120) as src, part.open('wb') as dest:
+            while block := src.read(1024*1024):
+                dest.write(block)
+                if dest.tell() > 491400032:
+                    raise ValueError('Unexpected download size')
+        check(part)
+        part.replace(PATH)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def clean(text):
+    """Only pronounce short English prose. The model never supplies commands."""
+    stripped = text.strip().strip('"“”').replace('’', "'")
+    if not stripped.isascii() or not re.fullmatch(r"[A-Za-z .,!?'-]+", stripped):
+        return None
+    line = ' '.join(stripped.replace("'", '').replace('-', ' ').split())
+    if not 4 <= len(line.split()) <= 27 or len(line) > 155:
+        return None
+    if re.match(r'(?i)(here|sure|assistant|felix|ending|as an ai)\b',line):
+        return None
+    return line if line.endswith(('.', '?', '!')) else line+'.'
+
+
+class Writer:
+    def __init__(self, path=PATH):
+        check(path)
+        from llama_cpp import Llama
+        self.lock = threading.Lock()
+        self.model = Llama(model_path=str(path), n_ctx=1024, n_threads=3,
+                           n_gpu_layers=0, verbose=False, chat_format='chatml')
+
+    def __call__(self, genre, lines, note):
+        if not self.lock.acquire(blocking=False):
+            return None
+        try:
+            prompt = (f'Genre: {genre}. Scene: {lines[0]} {lines[1]}\n'
+                      f'Creative suggestion: {note or "an unexpected discovery"}.\n'
+                      'Write the final sentence now.')
+            for attempt in range(2):
+                response = self.model.create_chat_completion(messages=[
+                    {'role':'system','content': 'Finish a family friendly English radio play. '
+                     'Reply only with one surprising sentence of 8 to 18 words in past tense. '
+                     'No labels, quotes, stage directions or commentary.'},
+                    {'role':'user','content':prompt}],
+                    max_tokens=48,temperature=.65,top_p=.9,stop=['\n'])
+                answer = response['choices'][0]
+                if answer['finish_reason'] != 'stop':
+                    continue
+                line = clean(answer['message']['content'])
+                if line and all(fragment.lower().rstrip('.') not in line.lower() for fragment in lines):
+                    return line
+            return None
+        finally:
+            self.lock.release()
+
+
+if __name__ == '__main__':
+    install()
+    print('Verified local model', PATH)

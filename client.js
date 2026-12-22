@@ -58,6 +58,7 @@ function enabled(on) {
   $('start').hidden=on;
   $('start').disabled=on;
   $('save').disabled=!on || !scene;
+  $('improvise').disabled=!on || !current?.ai || !current?.cue;
   $('undo').disabled=!on || !current?.canUndo;
   $('replay').disabled=$('ending').disabled=!on || !current?.cue;
 }
@@ -85,7 +86,8 @@ function key(digit) {send('dtmf',{dtmf:{digit}});}
 function forget() {
   scene=null;
   current=null;
-  $('save').disabled=$('undo').disabled=true;
+  $('improvise').disabled=$('save').disabled=$('undo').disabled=true;
+  $('aiStatus').textContent='Choose a cue to begin.';
   $('direction').value='';
   $('speechNote').textContent='On-device English only. You can also type a direction.';
   $('take').textContent='00';
@@ -95,6 +97,11 @@ function forget() {
 }
 function display(msg) {
   current=msg;
+  $('aiStatus').textContent=msg.info.fallback ?
+    'AI unavailable or output rejected. Playing the previous version.' :
+    msg.generated ? 'Local Qwen · AI ending · Replay keeps this take.' :
+    msg.ai ? 'Scripted take · For a local AI ending, type a detail above and choose Improvise ending.' :
+    'Scripted mode · Local model unavailable.';
   $('title').textContent=msg.title;
   $('take').textContent=String(msg.takes).padStart(2,'0');
   $('ending').textContent='Try ending '+(msg.ending?'A':'B')+' ↗';
@@ -178,6 +185,13 @@ document.querySelector('form').onsubmit=e=>{
   e.preventDefault();
   const text=$('direction').value.trim();
   if(text)direct(text);
+  $('direction').value='';
+};
+$('improvise').onclick=()=>{
+  cancel();
+  $('improvise').disabled=true;
+  label.textContent='Felix is writing…';
+  send('improvise',{text:$('direction').value.trim()});
   $('direction').value='';
 };
 $('undo').onclick=()=>direct('undo');
