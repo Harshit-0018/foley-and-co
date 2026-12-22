@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Foley audio and local files
+.env*
+!.env.example
+__pycache__/
+.venv/
+*.wav
+*.ulaw
+*.log
+recordings/
