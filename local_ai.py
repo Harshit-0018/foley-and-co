@@ -51,13 +51,72 @@ def clean(text):
     return line if line.endswith(('.', '?', '!')) else line+'.'
 
 
+def spoken_line(raw):
+    """Keep complete sentences that fit a brief turn. Expand common contractions."""
+    raw = raw.strip().replace('’', "'")
+    raw = re.sub(r'^Felix:\s*','',raw,flags=re.I)
+    raw = re.sub(r'^(Sure|Here you go)[!,.: ]+', '', raw, flags=re.I)
+    raw = re.sub("(?i)\\bI'(ll|m|d|ve)\\b",lambda m: 'I '+{
+        'll':'will','m':'am','d':'would','ve':'have'}[m[1].lower()],raw)
+    raw = re.sub(r"(?i)\b(it|that|there|what|he|she)'s\b",r"\1 is",raw)
+    raw = re.sub(r"(?i)\blet's\b",'Let us',raw)
+    raw = re.sub(r"(?i)\byou're\b",'you are',raw)
+    first = re.split(r'(?<=[.!?])\s+',raw)[0]
+    return clean(first) or clean(raw)
+
+
 class Writer:
     def __init__(self, path=PATH):
         check(path)
         from llama_cpp import Llama
         self.lock = threading.Lock()
-        self.model = Llama(model_path=str(path), n_ctx=1024, n_threads=3,
+        self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=3,
                            n_gpu_layers=0, verbose=False, chat_format='chatml')
+
+    def chat(self, context, turns, question):
+        """Generate a spoken reply in character, isolated from other sessions."""
+        if not self.lock.acquire(blocking=False):
+            return None
+        try:
+            notes = {'rain':'Tilt a box of dry rice slowly to imitate a shower.',
+                     'thunder':'Shake a sturdy sheet of cardboard for a low rumble.',
+                     'footsteps':'Walk two shoes across a wooden board with your hands.',
+                     'wind':'Blow gently across an empty bottle.',
+                     'cup':'Tap the rim with a pencil, then damp the ring with your palm.',
+                     'fire':'Crumple cellophane slowly to make a crackling sound.'}
+            tip = next((v for k,v in notes.items() if k in question.lower().split()
+                        or k in re.findall('[a-z]+',question.lower())), '')
+            messages = [{'role':'system','content':(
+                'You are Felix, the playful director of a radio theatre. '
+                'Your job is making sound effects for radio. Use household objects for sounds. '
+                'When asked how, suggest a physical action the artist can try. '
+                'Talk directly to your sound artist in English. Answer their question '
+                'with a vivid, practical idea. Stay in character. Never claim to record '
+                'or operate controls. Use one or two short sentences, under twenty words. '
+                'No speaker labels or stage directions. Current rehearsal: '+context)}]
+            budget = 550
+            history = []
+            for user, answer in reversed(turns):
+                budget -= len(user.encode()) + len(answer.encode())
+                if budget < 0:
+                    break
+                history[:0] = [{'role':'user','content':user},
+                               {'role':'assistant','content':answer}]
+            messages.extend(history)
+            if tip and not question.lower().startswith(('what did', 'what object','which')):
+                question += ' Use this prop idea in your own words: '+tip
+            messages.append({'role':'user','content':question})
+            for temperature in (.25,.5):
+                result = self.model.create_chat_completion(
+                    messages=messages, max_tokens=55, temperature=temperature,
+                    repeat_penalty=1.12, stop=['\n'])
+                choice = result['choices'][0]
+                reply = spoken_line(choice['message']['content'])
+                if reply and (not turns or reply != turns[-1][1]):
+                    return reply
+            return None
+        finally:
+            self.lock.release()
 
     def __call__(self, genre, lines, note):
         if not self.lock.acquire(blocking=False):

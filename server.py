@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from studio import Call
+from speech import Listener, MODEL
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 writer = None
@@ -17,6 +18,12 @@ if PATH.is_file():
         writer = Writer()
     except (ImportError, ValueError, RuntimeError, OSError):
         logging.warning('Local AI unavailable. Check requirements-ai.txt and model checksum.')
+listener = None
+if MODEL.is_dir():
+    try:
+        listener = Listener()
+    except (ImportError, OSError, RuntimeError, ValueError):
+        logging.warning('Local speech unavailable.')
 ROOT = Path(__file__).parent
 ORIGINS = ('http://127.0.0.1:8765', 'http://localhost:8765')
 
@@ -56,9 +63,14 @@ async def rehearse(ws: WebSocket):
     try:
         while call.state != 'closed':
             text = await asyncio.wait_for(ws.receive_text(), 90)
-            if len(text) > 8192:
+            if len(text) > (513000 if grouped else 8192):
                 raise ValueError
             msg = json.loads(text)
+            if grouped and msg['event'] == 'speech':
+                transcript = await asyncio.to_thread(listener.transcribe, msg['payload']) if listener else ''
+                msg = dict(event='chat',text=transcript,id=msg.get('id'),streamSid=msg['streamSid'])
+            elif len(text)>8192:
+                raise ValueError
             before = call.state
             # No subprocess or synthesis on individual intermediate frames.
             if msg['event'] == 'media' and len(call.buffer) < 41000:
@@ -68,7 +80,7 @@ async def rehearse(ws: WebSocket):
             if before == call.state and not events and msg['event'] not in ('dtmf', 'direction'):
                 continue
             if grouped:
-                await ws.send_json(dict(id=msg.get('id'), events=events, **call.snapshot()))
+                await ws.send_json(dict(id=msg.get('id'), events=events, speech=listener is not None, **call.snapshot()))
             else:
                 if events:
                     await ws.send_json(events)

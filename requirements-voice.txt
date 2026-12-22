@@ -1,0 +1,2 @@
+-r requirements-ai.txt
+vosk==0.3.45

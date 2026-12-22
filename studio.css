@@ -48,3 +48,9 @@ footer{margin:25px 0;padding-top:15px;border-top:1px solid var(--fine);color:#55
 #talk{margin-top:15px}
 
 #improvise{margin-top:14px;color:#fff;background:#11594c}#improvise:disabled{background:#52655f}
+#dialogue{padding:12px 0 18px;border-top:1px solid var(--fine)}
+#heard{font-size:14px;color:var(--sea);overflow-wrap:anywhere;margin-bottom:8px}
+#voice:enabled,#ask:enabled{color:white;background:var(--sea)}
+#loop[aria-pressed=true]{background:var(--rust);color:white}
+#ask{white-space:nowrap}
+@media(max-width:640px){form{flex-wrap:wrap}form input{flex-basis:100%}#dialogue button{margin-bottom:4px}}

@@ -2,6 +2,7 @@
 import audioop
 import functools
 import subprocess
+from conversation import Dialogue
 from director import Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
 from sound import profile, transform
@@ -76,6 +77,7 @@ class Call:
 
     def erase(self):
         self.custom = None
+        self.dialogue = Dialogue()
         self.history = []
         self.director = Director()
         self.buffer = self.cue = b''
@@ -113,6 +115,38 @@ class Call:
         if not replay:
             self.director.takes += 1
         return self.play(pcm)
+
+    def converse(self, text):
+        out = self.direct('stop')
+        d = self.director
+        shape, count = profile(self.cue) if self.cue else ('none', 0)
+        context = (f'{PLAYS[d.genre].title}, {d.genre}. Effect: {d.effect}. '
+                   f'Cue: {shape}. Audible groups: {count}. ')
+        if self.cue:
+            lines = d.lines(shape)
+            context += 'Scene: ' + ' '.join((*lines[:2], self.custom or lines[2]))
+        else:
+            context += 'No cue yet. A desk knock or studio knocks can start the scene.'
+        if not isinstance(text,str) or len(text)>240:
+            raise ValueError('Invalid question')
+        query = text.lower().strip(' ?.!,')
+        if query in ('who are you','what is your name','tell me about yourself'):
+            line = 'I am Felix, your radio director. You bring the sounds, I bring the trouble.'
+            generated = False
+        elif query.startswith(('what scene','which scene','what is the scene','what are we making','what is our scene')):
+            line = f'We are staging {PLAYS[d.genre].title}. The genre is {d.genre}.'
+            generated = False
+        elif query.startswith(('what sound did','what did you hear','what is my cue','what was my cue')):
+            line = (f'Your cue sounds like a {shape} sound. The effect is {d.effect}.'
+                    if self.cue else 'No cue yet. Try tapping your desk.')
+            generated = False
+        else:
+            line, generated = self.dialogue.reply(self.writer, text, context)
+        self.info = dict(lines=[line], chat=True, conversational=generated,
+                         heard=' '.join(text.split()), turns=len(self.dialogue.turns))
+        # Never cache private responses in the shared narration cache.
+        voice = speak.__wrapped__ if self.voice is speak else self.voice
+        return out + self.play(voice(line))
 
     def improvise(self, note):
         if not isinstance(note, str) or len(note) > 160:
@@ -200,6 +234,8 @@ class Call:
             if self.pending and msg['mark']['name'] == self.pending:
                 self.pending = None
                 self.state = 'ready'
+        elif event == 'chat':
+            return self.converse(msg['text'])
         elif event == 'improvise':
             return self.improvise(msg.get('text',''))
         elif event == 'direction':

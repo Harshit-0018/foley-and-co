@@ -4,6 +4,14 @@
 
 [Listen to The Midnight Piano · 14 seconds](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/midnight.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip)
 
+### Talk to Felix
+
+[Hear the rain-effect conversation](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/felix.mp3)
+
+A synthetic caller asks how to make rain. Chromium takes the microphone input, Vosk transcribes it locally, Qwen uses a studio prop suggestion to answer, and Flite speaks the reply. The sample joins the test question and the returned audio without processing pauses. The waveform below shows the response.
+
+![Felix answering a spoken question](demo/conversation.webp)
+
 ### Hear Felix improvise
 
 [Red umbrella](demo/ai-375.mp3) · [Singing key](demo/ai-1280.mp3)
@@ -35,7 +43,7 @@ Open [the local studio](http://127.0.0.1:8765/). Keep the terminal open. Stop th
 4. Choose **Try ending B** to change the final line. **Replay** keeps the take number. **WAV** exports the latest scene locally.
 5. **Stop** interrupts playback. **Erase take & reset** clears the cue and resets Felix. **End session** closes the socket.
 
-The optional **Speak a direction** button requires browser support for local recognition and an already installed US English speech pack. It requests on-device operation only. There is no download or remote speech fallback. Typed directions work independently.
+The separate **Speak a direction** shortcut requires browser support for local recognition and an already installed US English speech pack. It requests on-device operation only. There is no download or remote speech fallback. Typed directions work independently.
 
 ### Turn on local generation
 
@@ -50,6 +58,26 @@ python -m uvicorn server:app --host 127.0.0.1 --port 8765
 Select **Start rehearsal** and **Use studio knocks**. Type “a red umbrella” and select **Improvise ending**. You can also send “improvise a singing key” through Direct or supported on-device speech recognition. Look for **Local Qwen** and compare the closing line. Replay preserves the generated ending, Undo restores the prior take, and a new cue drops old takes.
 
 Only the script context and short suggestion enter the local model. No microphone samples are sent to a provider. Generation is limited to one session at a time. If busy, missing or unable to produce usable prose after two attempts, the studio keeps the previous version. Model output can be inconsistent. Review the line before sharing it.
+
+### Set up conversational voice
+
+Use Python 3.12 and FFmpeg with Flite as above. Run these commands from the project root with the server stopped. The first setup downloads dependencies, the Qwen model and a roughly 40 MB English [Vosk model](https://alphacephei.com/vosk/models). Already installed models are reused.
+
+```sh
+python -m pip install -r requirements-voice.txt
+python local_ai.py
+python speech.py
+python -m uvicorn server:app --host 127.0.0.1 --port 8765
+```
+
+The model directories default to `~/.cache/foley`. To use an existing extracted Vosk directory set `FOLEY_SPEECH_MODEL` to its path. Keep both models outside the public repository. Runtime inference stays on the machine with no API keys or metered service.
+
+1. Start a rehearsal. Pick **Use studio knocks** or record your own cue.
+2. Choose **Talk to Felix**. Ask “How can I make the sound of rain?” Pause or select **Finish speaking**. The studio shows what it heard. Alternatively type a question and choose **Ask Felix**.
+3. For follow-ups, select **Hands-free**. The mic opens after each reply for up to five turns. Each turn waits up to five seconds for speech and records at most twelve seconds. Headphones help prevent feedback. **Stop**, **End hands-free** or hiding the tab stops listening. To interrupt playback, select **Talk to Felix**.
+4. Use **Direct** for short studio commands and **Improvise ending** for a new closing line. Asking questions leaves the saved scene intact. **Replay** returns to the scene. **Erase take & reset** and **End session** clear conversational context.
+
+Felix keeps up to five recent generated exchanges per connection, using the most recent ones that fit a compact prompt. Scene facts come from studio state. The model receives text and timing summaries, never microphone samples. The server transcribes one utterance at a time in memory. Speech is turn-based, not simultaneous listening while Felix talks. Short or noisy phrases may be misheard and the small model can repeat itself or miss details. Missing speech weights disable mic chat. Missing language weights leave the scripted controls available.
 
 ### Direct a scene
 
@@ -100,7 +128,7 @@ Stop the development server first. With Node 24 installed, run the Python suite 
 python verify.py
 ```
 
-The suite exercises 56 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
+The suite exercises 67 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
 
 ### Browser regression
 
@@ -116,6 +144,8 @@ If the Playwright download is unavailable, set `CHROMIUM_PATH` to a working Chro
 
 Run `python make_preview.py` with the FFmpeg libmp3lame encoder to rebuild the scripted preview.
 
+With both models loaded and the local server running, `python conversation_check.py` runs a second Chromium test with a synthesized question routed through the microphone. It checks transcription, model output, spoken playback, hands-free restart, interruption, follow-up context, scene recall, replay and reset at two widths. Set `CHROMIUM_PATH` if using a custom browser. No real call is made.
+
 ### Phone simulation
 
 Run `python phone_check.py` for a second, real-time simulation without a server or account. It interrupts the greeting, feeds a three-second synthetic cue, receives the full voiced scene and acknowledges playback before hanging up. It prints local timing from the last input frame to the first response frame. That measurement excludes telephony, network delay and speech recognition.
@@ -126,6 +156,6 @@ The in-memory adapter in `rehearsal_stream.py` handles individual media, mark an
 
 The server keeps cue samples in memory for the current connection, with a 90-second idle timeout. Only fixed voice lines are cached. Exported files remain on your device after reset. The rehearsal endpoint is for loopback only. Do not expose it publicly.
 
-A live version will need a separate validated Twilio endpoint, validation of pacing over a real call, speech interruption handling, consent before sampling, a dialogue model and a verified credit-only budget. The current build provisions no resources and makes no external API calls.
+A live version will need a separate validated Twilio endpoint, validation of pacing over a real call, speech interruption handling, consent before sampling, connecting the local dialogue loop to the live transport and a verified credit-only budget. The current build provisions no resources and makes no external API calls.
 
 [Twilio Media Streams protocol](https://www.twilio.com/docs/voice/media-streams/websocket-messages) · [MIT license](LICENSE)

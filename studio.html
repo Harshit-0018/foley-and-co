@@ -32,7 +32,14 @@
 <section class="paper">
 <div class="label">DIRECTOR’S BOOTH &nbsp; / &nbsp; FELIX</div>
 <div id="script" aria-live="polite">“My sound crew missed the last train. Fancy taking their place?”</div>
-<form><input id="direction" maxlength="160" placeholder="Try “make it funny with an echo”" aria-label="Direction for Felix" disabled>
+<div id="dialogue">
+<div id="heard"></div>
+<button id="voice" disabled>Talk to Felix</button>
+<button id="loop" aria-pressed="false" disabled>Hands-free</button>
+<small id="voiceHint">Local microphone · Speak after the listening prompt.</small>
+</div>
+<form><input id="direction" maxlength="160" placeholder="Ask Felix or give a direction" aria-label="Direction for Felix" disabled>
+<button type="button" id="ask" disabled>Ask Felix</button>
 <button id="send" disabled>Direct ↗</button></form>
 <button id="improvise" disabled>Improvise ending</button>
 <small id="aiStatus" aria-live="polite">Start a rehearsal to check local AI availability.</small>

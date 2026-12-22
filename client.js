@@ -4,7 +4,7 @@ const all = selector => [...document.querySelectorAll(selector)];
 const label = $('status'), canvas = $('wave'), pen = canvas.getContext('2d');
 const sid = 'local';
 let ctx, socket, source, stream, scene, animation, began, timer, current;
-let epoch = 0, recognition;
+let epoch = 0, recognition, listening, loopTimer, rounds=0;
 
 function decode(n) {
   n = 255 - n;
@@ -58,6 +58,8 @@ function enabled(on) {
   $('start').hidden=on;
   $('start').disabled=on;
   $('save').disabled=!on || !scene;
+  $('voice').disabled=$('loop').disabled=!on || !current?.speech || !current?.ai;
+  $('ask').disabled=!on || !current?.ai;
   $('improvise').disabled=!on || !current?.ai || !current?.cue;
   $('undo').disabled=!on || !current?.canUndo;
   $('replay').disabled=$('ending').disabled=!on || !current?.cue;
@@ -67,7 +69,16 @@ function stopMic() {
   stream?.getTracks().forEach(t=>t.stop());
   stream=null;
 }
+function endLoop(){
+  clearTimeout(loopTimer);
+  rounds=0;
+  $('loop').setAttribute('aria-pressed','false');
+  $('loop').textContent='Hands-free';
+}
 function cancel() {
+  endLoop();
+  listening=null;
+  $('voice').textContent='Talk to Felix';
   epoch++;
   if(recognition){
     const pending=recognition;
@@ -90,6 +101,7 @@ function forget() {
   $('aiStatus').textContent='Choose a cue to begin.';
   $('direction').value='';
   $('speechNote').textContent='On-device English only. You can also type a direction.';
+  $('heard').textContent='';
   $('take').textContent='00';
   $('cue').textContent='No cue loaded';
   $('script').textContent='Choose a sound to begin a fresh take.';
@@ -97,11 +109,18 @@ function forget() {
 }
 function display(msg) {
   current=msg;
+  $('heard').textContent=msg.info.chat && msg.info.heard ? 'You · '+msg.info.heard : '';
+  $('voiceHint').textContent=msg.speech && msg.ai ?
+    'Mic stays local. Hands-free listens again after each reply for up to five turns. Stop ends it.' :
+    'Voice chat needs both local models. Use Direct for studio controls.';
   $('aiStatus').textContent=msg.info.fallback ?
     'AI unavailable or output rejected. Playing the previous version.' :
     msg.generated ? 'Local Qwen · AI ending · Replay keeps this take.' :
     msg.ai ? 'Scripted take · For a local AI ending, type a detail above and choose Improvise ending.' :
     'Scripted mode · Local model unavailable.';
+  if(msg.info.chat){
+    $('aiStatus').textContent=msg.info.conversational ? 'Local Qwen · Felix in conversation' : 'Felix · Studio reply';
+  }
   $('title').textContent=msg.title;
   $('take').textContent=String(msg.takes).padStart(2,'0');
   $('ending').textContent='Try ending '+(msg.ending?'A':'B')+' ↗';
@@ -139,6 +158,11 @@ function receive({data}) {
     cancelAnimationFrame(animation);
     draw(samples,1,msg.info);
     send('mark',{mark});
+    if(msg.info.chat && rounds){
+      if(msg.info.heard && --rounds>0){
+        loopTimer=setTimeout(()=>{if(epoch===id)listen(rounds);},350);
+      }else endLoop();
+    }
   };
   began=ctx.currentTime;
   source.start();
@@ -172,6 +196,81 @@ $('start').onclick=async()=>{
 };
 $('end').onclick=()=>disconnect('Session ended');
 window.addEventListener('pagehide',()=>disconnect('Session ended'));
+function ask(text){
+  if(!text){$('direction').focus();return;}
+  cancel();
+  label.textContent='Felix is thinking…';
+  send('chat',{text});
+  $('direction').value='';
+}
+$('ask').onclick=()=>ask($('direction').value.trim());
+
+async function listen(count){
+  cancel();
+  const id=epoch;
+  rounds=count;
+  if(count){
+    $('loop').setAttribute('aria-pressed','true');
+    $('loop').textContent='End hands-free';
+  }
+  label.textContent='Opening mic…';
+  try{
+    const input=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true}});
+    if(epoch!==id){input.getTracks().forEach(t=>t.stop());return;}
+    stream=input;
+    const recorder=new MediaRecorder(input), parts=[];
+    const level=ctx.createAnalyser(), mic=ctx.createMediaStreamSource(input);
+    mic.connect(level);
+    level.fftSize=2048;
+    const signal=new Float32Array(level.fftSize);
+    let lastVoice=0;
+    const opened=performance.now();
+    function finish(){
+      if(recorder.state==='recording')recorder.stop();
+    }
+    listening=finish;
+    $('voice').textContent='Finish speaking';
+    recorder.ondataavailable=e=>parts.push(e.data);
+    recorder.onstop=async()=>{
+      mic.disconnect();
+      if(id!==epoch)return;
+      stopMic();listening=null;
+      $('voice').textContent='Talk to Felix';
+      label.textContent='Felix is thinking…';
+      try{
+        const clip=await ctx.decodeAudioData(await new Blob(parts).arrayBuffer());
+        if(id!==epoch)return;
+        const frames=Math.min(192000,Math.ceil(clip.duration*16000));
+        const offline=new OfflineAudioContext(1,frames,16000), node=offline.createBufferSource();
+        node.buffer=clip;node.connect(offline.destination);node.start();
+        const pcm=(await offline.startRendering()).getChannelData(0);
+        if(id!==epoch)return;
+        const bytes=new Uint8Array(pcm.length*2), view=new DataView(bytes.buffer);
+        pcm.forEach((x,i)=>view.setInt16(2*i,Math.max(-32768,Math.min(32767,x*32768)),true));
+        let raw='';
+        for(let i=0;i<bytes.length;i+=4096)raw+=String.fromCharCode(...bytes.subarray(i,i+4096));
+        send('speech',{payload:btoa(raw)});
+      }catch{if(id===epoch){cancel();label.textContent='Could not read speech. Try typing.';}}
+    };
+    recorder.start();
+    label.textContent='Listening…';
+    function watch(){
+      if(epoch!==id || recorder.state!=='recording')return;
+      level.getFloatTimeDomainData(signal);
+      const now=performance.now();
+      if(Math.sqrt(signal.reduce((sum,x)=>sum+x*x,0)/signal.length)>.012)lastVoice=now;
+      if(now-opened>=11500 || (lastVoice ? now-lastVoice>850 : now-opened>5000))finish();
+      else timer=setTimeout(watch,70);
+    }
+    watch();
+  }catch{if(epoch===id){cancel();label.textContent='Mic unavailable · ask by typing';}}
+}
+$('voice').onclick=()=>listening ? listening() : listen(0);
+$('loop').onclick=()=>rounds ? direct('','*') : listen(5);
+document.addEventListener?.('visibilitychange',()=>{
+  if(document.hidden && (rounds || stream || recognition))direct('','*');
+});
+
 function direct(text,digit) {
   cancel();
   if(digit==='0')forget();
@@ -184,7 +283,8 @@ all('[data-fx]').forEach(b=>b.onclick=()=>direct(b.dataset.fx));
 document.querySelector('form').onsubmit=e=>{
   e.preventDefault();
   const text=$('direction').value.trim();
-  if(text)direct(text);
+  if(text && current?.ai && /^(who|why|when|which|where|what|how|can you tell|tell me)\b/i.test(text))ask(text);
+  else if(text)direct(text);
   $('direction').value='';
 };
 $('improvise').onclick=()=>{
