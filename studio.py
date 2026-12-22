@@ -5,7 +5,7 @@ import subprocess
 from conversation import Dialogue
 from director import Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
-from sound import profile, transform
+from sound import profile, transform, trim, measure, reaction, layer_mix
 
 FORMAT = dict(encoding='audio/x-mulaw', sampleRate=RATE, channels=1)
 WINDOW = 3 * RATE * 2
@@ -26,36 +26,24 @@ def speak(line):
         '-f', 's16le', '-'], timeout=10)
 
 
-def trim(pcm):
-    """Retain cue timing and margins, reject silence and steady background."""
-    width = FRAME * 2
-    levels = [audioop.rms(pcm[i:i+width], 2) for i in range(0, len(pcm), width)]
-    if not levels:
-        return b''
-    floor = sorted(levels)[len(levels)//5]
-    gate = max(220, 3 * floor)
-    hits = [i for i, value in enumerate(levels) if value >= gate]
-    if not hits:
-        return b''
-    part = pcm[max(0, hits[0]-3)*width:(hits[-1]+7)*width]
-    return audioop.mul(part, 2, min(8, 24000/audioop.max(part, 2)))
-
-
-def compose(director, cue, voice, custom=None):
-    shape, count = profile(cue)
-    lines = director.lines(shape)
-    if custom:
-        lines = (*lines[:2], custom)
-    opening, observation = map(voice, lines[:2])
-    # Do not keep personalized narration in the shared script cache.
-    ending = speak.__wrapped__(custom) if custom and voice is speak else voice(lines[2])
+def compose(director, cue, voice, custom=None, layers=None):
+    facts = measure(cue)
+    first, middle, last = director.lines(facts['shape'])
+    middle = reaction(facts, middle)
+    lines = (first, middle, custom or last)
+    if isinstance(custom, tuple):
+        lines = custom
+    private_voice = speak.__wrapped__ if voice is speak else voice
+    opening, observation, ending = [
+        (private_voice if custom else voice)(line) for line in lines]
     gap = bytes(RATE // 2)
     clip = transform(cue, director.effect)
     bed = bytes(len(clip) + len(gap))
     start = (len(opening) + len(gap)) / (2 * RATE) + .1
     pcm = opening + gap + mix(bed, clip, 800) + gap + observation + gap + ending
-    return pcm, dict(lines=lines, shape=shape, count=count, start=start,
-                     duration=len(clip)/(2*RATE))
+    duration = len(clip)/(2*RATE)
+    pcm = layer_mix(pcm, layers, start, duration)
+    return pcm, dict(lines=lines, **facts, start=start, duration=duration)
 
 
 def render(genre, cue, voice=speak):
@@ -66,16 +54,30 @@ class Call:
     def __init__(self, voice=speak, welcome=WELCOME, writer=None):
         self.writer = writer
         self.welcome = welcome
-        self.voice = voice
+        self.engine = voice
+        self.voice = speak if voice is speak else self.narrate
         self.serial = 0
         self.close()
         self.state = 'new'
+
+    def narrate(self, line):
+        if line not in self._audio:
+            try:
+                self._audio[line] = self.engine(line)
+            except (ValueError, RuntimeError, OSError):
+                return speak.__wrapped__(line)
+            if len(self._audio) > 20:
+                self._audio.pop(next(iter(self._audio)))
+        return self._audio[line]
 
     @property
     def genre(self):
         return self.director.genre
 
     def erase(self):
+        self._audio = {}
+        self.layers = {}
+        self.target = 'lead'
         self.custom = None
         self.dialogue = Dialogue()
         self.history = []
@@ -89,10 +91,24 @@ class Call:
         self.state = 'closed'
         self.pending = self.sid = None
 
+    @property
+    def persona(self):
+        if self.state == 'recording':
+            return 'Listening'
+        if self.director.misses:
+            return 'Encouraging'
+        if self.custom or self.layers:
+            return 'Proud'
+        if self.cue and measure(self.cue)['timing'] == 'quick':
+            return 'Excited'
+        return 'Curious'
+
     def snapshot(self):
         d = self.director
         return dict(state=self.state, genre=d.genre, cue=bool(self.cue),
                     ai=self.writer is not None, generated=bool(self.custom),
+                    fullStory=isinstance(self.custom,tuple), layers=list(self.layers),
+                    persona=self.persona, neural=self.engine is not speak,
                     title=PLAYS[d.genre].title, effect=d.effect, ending=d.ending,
                     takes=d.takes, canUndo=bool(self.history), source=self.source, info=self.info)
 
@@ -111,7 +127,7 @@ class Call:
         return self.play(self.voice(line))
 
     def perform(self, replay=False):
-        pcm, self.info = compose(self.director, self.cue, self.voice, self.custom)
+        pcm, self.info = compose(self.director, self.cue, self.voice, self.custom, self.layers)
         if not replay:
             self.director.takes += 1
         return self.play(pcm)
@@ -124,7 +140,9 @@ class Call:
                    f'Cue: {shape}. Audible groups: {count}. ')
         if self.cue:
             lines = d.lines(shape)
-            context += 'Scene: ' + ' '.join((*lines[:2], self.custom or lines[2]))
+            script = self.custom if isinstance(self.custom,tuple) else (*lines[:2],self.custom or lines[2])
+            context += 'Scene: ' + ' '.join(script)
+            context += f' Mood: {self.persona}. Tracks: {list(self.layers)}.'
         else:
             context += 'No cue yet. A desk knock or studio knocks can start the scene.'
         if not isinstance(text,str) or len(text)>240:
@@ -148,7 +166,7 @@ class Call:
         voice = speak.__wrapped__ if self.voice is speak else self.voice
         return out + self.play(voice(line))
 
-    def improvise(self, note):
+    def improvise(self, note, full=False):
         if not isinstance(note, str) or len(note) > 160:
             raise ValueError('Invalid suggestion')
         if not self.cue:
@@ -159,7 +177,11 @@ class Call:
         ending = None
         if self.writer:
             try:
-                ending = self.writer(d.genre, lines, note)
+                if full:
+                    signal = reaction(measure(self.cue), lines[1])
+                    ending = self.writer.story(d.genre,PLAYS[d.genre].title,signal,note)
+                else:
+                    ending = self.writer(d.genre,lines,note)
             except (ValueError, RuntimeError, OSError, TypeError, KeyError, IndexError):
                 ending = None
         if ending and ending != self.custom:
@@ -174,8 +196,11 @@ class Call:
         # Save only direction settings. Never retain superseded microphone audio.
         d = self.director
         previous = (d.genre, d.effect, d.ending, self.custom)
-        if command in ('stock', 'capture'):
+        if command in ('stock','capture'):
+            self.target = 'lead'
+            self.layers.clear()
             self.history.clear()
+            self._audio.clear()
             self.custom = None
         out = [self.send('clear')] if self.pending else []
         self.pending = None
@@ -234,15 +259,32 @@ class Call:
             if self.pending and msg['mark']['name'] == self.pending:
                 self.pending = None
                 self.state = 'ready'
+        elif event == 'layer':
+            target = msg.get('target')
+            if target not in ('bed','accent') or not self.cue:
+                return []
+            out = self.direct('stop')
+            if msg.get('remove'):
+                self.layers.pop(target,None)
+                return out + self.perform()
+            self.target = target
+            self.state = 'recording'
+            return out
         elif event == 'chat':
             return self.converse(msg['text'])
+        elif event == 'story':
+            return self.improvise(msg.get('text',''),full=True)
         elif event == 'improvise':
             return self.improvise(msg.get('text',''))
         elif event == 'direction':
             text = msg['text']
+            if isinstance(text,str) and text.lower().startswith(('rewrite ', 'make it about ', 'change the story ')):
+                return self.improvise(text,full=True)
             if isinstance(text, str) and text.lower().split()[:1] == ['improvise']:
                 return self.improvise(text.strip()[9:].strip())
             command, *more = directions(text)
+            if self.cue and command == 'unknown' and self.writer and text.lower().startswith(('wait ', 'instead ')):
+                return self.improvise(text,full=True)
             return self.direct(command, more)
         elif event == 'dtmf':
             actions = {**GENRES, '1': 'capture', '2': 'stock', '3': 'replay',
@@ -256,11 +298,15 @@ class Call:
                 raise ValueError('Bad audio')
             self.buffer += decode([data])[:WINDOW-len(self.buffer)]
             if len(self.buffer) == WINDOW:
-                self.cue = trim(self.buffer)
+                clip = trim(self.buffer)
                 self.buffer = b''
-                if not self.cue:
+                if not clip:
                     return self.say(self.director.reply('retry', False))
-                self.source = 'mic'
+                if self.target == 'lead':
+                    self.cue = clip
+                    self.source = 'mic'
+                else:
+                    self.layers[self.target] = clip
                 self.director.misses = 0
                 return self.perform()
         return []

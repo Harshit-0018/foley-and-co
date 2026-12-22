@@ -53,7 +53,7 @@ PLAYS = {
 
 GENRES = {'4': 'mystery', '5': 'comedy', '6': 'fantasy', '7': 'western', '8': 'space'}
 EFFECTS = ('natural', 'echo', 'reverse', 'low')
-WELCOME = 'Felix here. The sound crew missed the train. Give me a sound, or borrow my three knocks.'
+WELCOME = 'Felix here! Can you knock three times for our detective?'
 RETRY = 'I missed that cue. Leave a little silence, then make a sound. Or borrow mine.'
 HELP = 'Try comedy with an echo. Say undo to go back, or replay to hear it again.'
 EMPTY = 'The tape is empty. Choose studio knocks or record a cue first.'

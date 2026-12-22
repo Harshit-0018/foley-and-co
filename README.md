@@ -4,6 +4,12 @@
 
 [Listen to The Midnight Piano · 14 seconds](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/midnight.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip)
 
+### Build a three-track scene
+
+1. Record a lead cue or choose studio knocks. Try two quick taps, then a pause and a louder third tap. Felix uses timing and relative strength. A three-second hum also works. Continuous background noise can be mistaken for a sustained cue.
+2. Record **+ Ambience** and **+ Accent** separately. Ambience loops quietly and dips behind the lead. The accent plays once. Remove either layer independently. Replacing the lead clears both.
+3. With Qwen enabled, type a prop and choose **Rewrite scene**. Felix asks for a new opening, reaction and ending. **Undo** restores the previous script. Rejected generations leave the current take intact. Listen before exporting as the small model can miss a clue.
+
 ### Talk to Felix
 
 [Hear the rain-effect conversation](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/felix.mp3)
@@ -128,7 +134,7 @@ Stop the development server first. With Node 24 installed, run the Python suite 
 python verify.py
 ```
 
-The suite exercises 67 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
+The suite exercises 77 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
 
 ### Browser regression
 
@@ -140,7 +146,7 @@ python -m playwright install chromium --only-shell
 python browser_check.py
 ```
 
-If the Playwright download is unavailable, set `CHROMIUM_PATH` to a working Chromium executable. Our Linux test used the headless Chromium 143 binary from `@sparticuz/chromium@143.0.4`. Set `REQUIRE_AI=1` to require a generated ending. Set `CAPTURE_DIR` to an existing directory to keep screenshots and WAV files. The test exercises desktop and mobile widths with a synthetic microphone, playback, export, reset and session teardown. A mobile viewport does not validate mobile hardware.
+If the Playwright download is unavailable, set `CHROMIUM_PATH` to a working Chromium executable. The Phase 7 Linux run used Chromium 158. Set `REQUIRE_AI=1` to require an AI ending, layer recording, full rewrite, WAV export and layer removal. Set `CAPTURE_DIR` to an existing directory to keep screenshots and WAV files. The test exercises desktop and mobile widths with a synthetic microphone, playback, export, reset and session teardown. A mobile viewport does not validate mobile hardware.
 
 Run `python make_preview.py` with the FFmpeg libmp3lame encoder to rebuild the scripted preview.
 
@@ -150,12 +156,27 @@ With both models loaded and the local server running, `python conversation_check
 
 Run `python phone_check.py` for a second, real-time simulation without a server or account. It interrupts the greeting, feeds a three-second synthetic cue, receives the full voiced scene and acknowledges playback before hanging up. It prints local timing from the last input frame to the first response frame. That measurement excludes telephony, network delay and speech recognition.
 
-The in-memory adapter in `rehearsal_stream.py` handles individual media, mark and clear messages with numbered input frames and paced output. It accepts keypad choices and discards microphone frames outside the capture window. It has no public endpoint, outbound calling or credentials.
+The in-memory adapter in `rehearsal_stream.py` handles individual media, mark and clear messages with numbered input frames and paced output. The phone adapter reserves # for voice chat when a listener is installed. Until opted in, it ignores audio outside explicit cue capture. Press # again to turn off voice chat or 0 to erase. During chat, speech energy can interrupt playback. Loud background noise can also trigger this.
+
+### Optional neural narration and phone simulation
+
+Use Python 3.12 with FFmpeg and Flite. Install the optional dependencies and models once. Review the [Piper voice card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD) before use. No weights are bundled.
+
+```sh
+python -m pip install -r requirements-phase7.txt
+python local_ai.py
+python speech.py
+python neural_voice.py
+python gateway_check.py
+python voice_stream_check.py
+```
+
+Restart the local studio to load Piper. It falls back to Flite if the voice files are absent. The neural voice test requires all three models. It feeds a synthesized caller through 8 kHz μ-law frames and checks interruption, a generated reply, a spoken comedy direction and cleanup. Recognition is imperfect. One run heard “found of rain” for “sound of rain”.
+
+The gateway test uses an in-process HTTP and WebSocket client, a fictitious origin and a dummy signing token. The isolated `build_gateway` factory expects a session factory such as `lambda: RehearsalStream(Call(voice=narrator, writer=writer), listener)`. It checks request signatures and single-use stream tickets. Its allowance defaults to zero and resets on process restart. It cannot enforce a billing limit. The local studio does not mount this gateway.
 
 ### Privacy and live integration
 
-The server keeps cue samples in memory for the current connection, with a 90-second idle timeout. Only fixed voice lines are cached. Exported files remain on your device after reset. The rehearsal endpoint is for loopback only. Do not expose it publicly.
+The server keeps cue samples in memory for the current connection, with a 90-second idle timeout. Neural playback keeps up to 20 synthesized lines per session. Reset and disconnect clear this cache. Exported files remain on your device after reset. The rehearsal endpoint is for loopback only. Do not expose it publicly.
 
-A live version will need a separate validated Twilio endpoint, validation of pacing over a real call, speech interruption handling, consent before sampling, connecting the local dialogue loop to the live transport and a verified credit-only budget. The current build provisions no resources and makes no external API calls.
-
-[Twilio Media Streams protocol](https://www.twilio.com/docs/voice/media-streams/websocket-messages) · [MIT license](LICENSE)
+Live Twilio validation is pending. Keep the gateway offline until credits and spending controls are confirmed. Real-call testing still needs to verify signatures through the hosting proxy, latency, speech interruption, noise, consent and hangup behavior. None of the offline checks provision resources or place calls.

@@ -232,3 +232,6 @@ __pycache__/
 *.log
 recordings/
 *.gguf
+*.onnx
+*.onnx.json
+vosk-model-*/

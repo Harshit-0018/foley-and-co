@@ -60,7 +60,10 @@ function enabled(on) {
   $('save').disabled=!on || !scene;
   $('voice').disabled=$('loop').disabled=!on || !current?.speech || !current?.ai;
   $('ask').disabled=!on || !current?.ai;
-  $('improvise').disabled=!on || !current?.ai || !current?.cue;
+  $('bed').disabled=$('accent').disabled=!on || !current?.cue;
+  $('clearBed').disabled=!on || !current?.layers?.includes('bed');
+  $('clearAccent').disabled=!on || !current?.layers?.includes('accent');
+  $('story').disabled=$('improvise').disabled=!on || !current?.ai || !current?.cue;
   $('undo').disabled=!on || !current?.canUndo;
   $('replay').disabled=$('ending').disabled=!on || !current?.cue;
 }
@@ -102,6 +105,9 @@ function forget() {
   $('direction').value='';
   $('speechNote').textContent='On-device English only. You can also type a direction.';
   $('heard').textContent='';
+  $('mood').textContent='Curious';
+  $('tracks').textContent='Start with the lead sound. Each extra layer records three seconds.';
+  for(const name of ['bed','accent','clearBed','clearAccent','story'])$(name).disabled=true;
   $('take').textContent='00';
   $('cue').textContent='No cue loaded';
   $('script').textContent='Choose a sound to begin a fresh take.';
@@ -109,12 +115,18 @@ function forget() {
 }
 function display(msg) {
   current=msg;
+  $('mood').textContent=msg.persona+' · '+(msg.neural?'Piper':'Flite');
+  const tracks=['Lead',...msg.layers.map(x=>x==='bed'?'Ambience':'Accent')];
+  const quality=msg.info.count ? ' · '+msg.info.count+' sound groups' : '';
+  $('tracks').textContent=msg.cue?tracks.join(' + ')+quality:
+    'Start with the lead sound. Each extra layer records three seconds.';
   $('heard').textContent=msg.info.chat && msg.info.heard ? 'You · '+msg.info.heard : '';
   $('voiceHint').textContent=msg.speech && msg.ai ?
     'Mic stays local. Hands-free listens again after each reply for up to five turns. Stop ends it.' :
     'Voice chat needs both local models. Use Direct for studio controls.';
   $('aiStatus').textContent=msg.info.fallback ?
     'AI unavailable or output rejected. Playing the previous version.' :
+    msg.fullStory ? 'Local Qwen · Full scene · Replay keeps this take.' :
     msg.generated ? 'Local Qwen · AI ending · Replay keeps this take.' :
     msg.ai ? 'Scripted take · For a local AI ending, type a detail above and choose Improvise ending.' :
     'Scripted mode · Local model unavailable.';
@@ -302,7 +314,23 @@ $('save').onclick=()=>{
   a.download='foley-'+current.genre+'-'+current.takes+'.wav';a.href=url;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1500);
 };
-$('mic').onclick=async()=>{
+$('story').onclick=()=>{
+  cancel();
+  $('story').disabled=true;
+  label.textContent='Writing a new scene…';
+  send('story',{text:$('direction').value.trim()});
+  $('direction').value='';
+};
+$('mic').onclick=()=>record('lead');
+$('bed').onclick=()=>record('bed');
+$('accent').onclick=()=>record('accent');
+function removeLayer(target){
+  cancel();
+  send('layer',{target,remove:true});
+}
+$('clearBed').onclick=()=>removeLayer('bed');
+$('clearAccent').onclick=()=>removeLayer('accent');
+async function record(target){
   cancel();
   const id=epoch;
   label.textContent='Waiting for mic…';
@@ -332,9 +360,10 @@ $('mic').onclick=async()=>{
       } catch {if(id===epoch){direct('','*');label.textContent='Could not read clip';}}
     };
     recorder.start();
-    key('1');forget();
+    if(target==='lead'){key('1');forget();}
+    else send('layer',{target});
     $('replay').disabled=$('ending').disabled=true;
-    label.textContent='Recording · knock now';
+    label.textContent='Recording · '+target+' · 3s';
     timer=setTimeout(()=>{if(recorder.state==='recording')recorder.stop();},3000);
   } catch {if(id===epoch){cancel();label.textContent='Mic unavailable · use studio knocks';}}
 };

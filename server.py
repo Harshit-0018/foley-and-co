@@ -8,7 +8,8 @@ from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
-from studio import Call
+from studio import Call, speak
+from neural_voice import Narrator, PATH as VOICE
 from speech import Listener, MODEL
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -24,6 +25,12 @@ if MODEL.is_dir():
         listener = Listener()
     except (ImportError, OSError, RuntimeError, ValueError):
         logging.warning('Local speech unavailable.')
+narrator = speak
+if VOICE.is_file():
+    try:
+        narrator = Narrator()
+    except (ImportError, OSError, RuntimeError, ValueError):
+        logging.warning('Piper unavailable. Using Flite.')
 ROOT = Path(__file__).parent
 ORIGINS = ('http://127.0.0.1:8765', 'http://localhost:8765')
 
@@ -58,7 +65,7 @@ async def rehearse(ws: WebSocket):
     if ws.headers.get('origin') not in ORIGINS:
         return await ws.close(code=1008)
     await ws.accept()
-    call = Call(writer=writer)
+    call = Call(voice=narrator,writer=writer)
     grouped = ws.query_params.get('view') == 'studio'
     try:
         while call.state != 'closed':

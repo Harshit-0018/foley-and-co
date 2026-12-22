@@ -78,6 +78,32 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as p:
         if page.is_enabled('#undo'):
             page.click('#undo')
             expect(page.locator('#aiStatus')).to_contain_text('Scripted take')
+        if os.getenv('REQUIRE_AI'):
+            for button,label in [('bed','Lead + Ambience'),('accent','Lead + Ambience + Accent')]:
+                page.click('#'+button)
+                expect(page.locator('#tracks')).to_contain_text(label,timeout=15000)
+            original = page.inner_text('#script')
+            for prompt in ('a confused penguin','a missing violin'):
+                page.fill('#direction',prompt)
+                page.click('#story')
+                expect(page.locator('#story')).to_be_enabled(timeout=60000)
+                if 'Full scene' in page.inner_text('#aiStatus'):
+                    break
+                expect(page.locator('#aiStatus')).to_contain_text('rejected')
+                assert page.inner_text('#script') == original
+                print('Previous take preserved after rejected story')
+            assert 'Full scene' in page.inner_text('#aiStatus')
+            print(width,'layered scene',page.inner_text('#script'))
+            with page.expect_download() as mix:
+                page.click('#save')
+            with wave.open(str(mix.value.path()),'rb') as wav:
+                assert wav.getnframes()>32000
+            if os.getenv('CAPTURE_DIR'):
+                page.screenshot(path=Path(os.environ['CAPTURE_DIR'])/f'mix-{width}.png',full_page=True)
+            page.click('#clearBed')
+            expect(page.locator('#tracks')).to_contain_text('Lead + Accent')
+            page.click('#clearAccent')
+            expect(page.locator('#tracks')).not_to_contain_text('Accent')
         page.click('#end')
         expect(page.locator('#status')).to_have_text('Session ended')
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

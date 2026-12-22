@@ -1,5 +1,6 @@
 """Local CPU inference. Only the explicit setup command makes a download."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -61,8 +62,16 @@ def spoken_line(raw):
     raw = re.sub(r"(?i)\b(it|that|there|what|he|she)'s\b",r"\1 is",raw)
     raw = re.sub(r"(?i)\blet's\b",'Let us',raw)
     raw = re.sub(r"(?i)\byou're\b",'you are',raw)
+    raw = re.sub(r',+([.!?])',r'\1',raw.lstrip('., '))
     first = re.split(r'(?<=[.!?])\s+',raw)[0]
     return clean(first) or clean(raw)
+
+
+def story_line(raw):
+    line = spoken_line(raw)
+    if not line or re.search(r'(?i)\b(the prop|the opening|the ending|stage directions?|the character|three sentences?|json|sound clue|per field|the response|the prompt)\b',line):
+        return None
+    return line[0].upper()+line[1:].replace('...','.')
 
 
 class Writer:
@@ -114,6 +123,47 @@ class Writer:
                 reply = spoken_line(choice['message']['content'])
                 if reply and (not turns or reply != turns[-1][1]):
                     return reply
+            return None
+        finally:
+            self.lock.release()
+
+    def story(self, genre, title, signal, note):
+        """Three short beats, constrained to prose fields. Never executable actions."""
+        if not self.lock.acquire(blocking=False):
+            return None
+        try:
+            fields = ['opening','response','ending']
+            schema = dict(type='object', properties={k:{'type':'string'} for k in fields},
+                          required=fields, additionalProperties=False)
+            prompt = (f'Write a {genre} story starring: {note or "a stolen clock"}. '
+                      f'Sound clue: {signal} '
+                      'Write a new three sentence story. Begin with a surprising action. '
+                      'A character reacts to the sound. Then reveal a funny secret. '
+                      'Use less than twelve words per field. No stage directions.')
+            for attempt in range(2):
+                result = self.model.create_chat_completion(messages=[
+                    {'role':'system','content':'Write original family friendly English microfiction as JSON. Use a different sentence in each field.'},
+                    {'role':'user','content':prompt}],seed=42+attempt,temperature=.55 + .15*attempt,repeat_penalty=1.2,max_tokens=135,
+                    response_format={'type':'json_object','schema':schema})
+                choice = result['choices'][0]
+                if choice['finish_reason']=='stop':
+                    try:
+                        data = json.loads(choice['message']['content'])
+                    except (json.JSONDecodeError, TypeError):
+                        continue
+                    if isinstance(data,dict) and all(isinstance(data.get(k),str) for k in fields):
+                        # Recover three spoken beats if the model emits a heading.
+                        if data['opening'].strip(' .').casefold() == title.casefold():
+                            parts = re.split(r'(?<=[.!?])\s+',data['response'],maxsplit=1)
+                            if len(parts) != 2:
+                                continue
+                            data['opening'],data['response'] = parts
+                        lines = tuple(story_line(data[k]) for k in fields)
+                        if all(lines) and len(set(lines))==3:
+                            terms = [set(line.lower().split()) for line in lines]
+                            if all(len(x & y) < .65*min(len(x),len(y))
+                                   for i,x in enumerate(terms) for y in terms[i+1:]):
+                                return lines
             return None
         finally:
             self.lock.release()

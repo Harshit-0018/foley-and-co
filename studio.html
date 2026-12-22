@@ -30,7 +30,7 @@
 </div>
 </section>
 <section class="paper">
-<div class="label">DIRECTOR’S BOOTH &nbsp; / &nbsp; FELIX</div>
+<div class="label">FELIX &nbsp; / &nbsp; <span id="mood">Curious</span></div>
 <div id="script" aria-live="polite">“My sound crew missed the last train. Fancy taking their place?”</div>
 <div id="dialogue">
 <div id="heard"></div>
@@ -41,6 +41,7 @@
 <form><input id="direction" maxlength="160" placeholder="Ask Felix or give a direction" aria-label="Direction for Felix" disabled>
 <button type="button" id="ask" disabled>Ask Felix</button>
 <button id="send" disabled>Direct ↗</button></form>
+<button id="story" disabled>Rewrite scene</button>
 <button id="improvise" disabled>Improvise ending</button>
 <small id="aiStatus" aria-live="polite">Start a rehearsal to check local AI availability.</small>
 <button id="talk" disabled>Speak a direction</button>
@@ -52,6 +53,11 @@
 <button class="wide" id="mic" disabled>● &nbsp; Record 3 seconds</button>
 <button class="wide" data-key="2" id="stock" disabled>Use studio knocks</button>
 <small>Wear headphones. Record samples a cue. Your clip stays in local memory until replaced, erased or disconnected.</small>
+<div class="layers">
+<div class="row"><button id="bed" disabled>+ Ambience</button><button id="clearBed" disabled>Remove bed</button></div>
+<div class="row"><button id="accent" disabled>+ Accent</button><button id="clearAccent" disabled>Remove hit</button></div>
+<small id="tracks">Start with the lead sound. Each extra layer records three seconds.</small>
+</div>
 <button data-key="0" id="erase" disabled>Erase take &amp; reset</button>
 </section>
 <section><h2><span>02</span> Genre</h2>

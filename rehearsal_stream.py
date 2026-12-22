@@ -1,24 +1,60 @@
 """Offline, individually paced phone frames. No HTTP route or dialing capability."""
 import asyncio
 import time
+import copy
+from phone_voice import SpeechWindow, respond
+from foley import decode
 
 from studio import Call, WINDOW
 from foley import FRAME, RATE
 
-PROMPT = ('Felix here. Press two for studio knocks. '
-          'Press one to sample three seconds of your sound now. '
-          'Press the star key to stop, or pound for help.')
-GUIDE = ('One records three seconds. Two borrows my knocks. Three replays. '
-         'Four through eight change genres. Nine swaps endings. Zero erases the take.')
+PROMPT = 'Felix here! Press one to record three knocks. Pound for voice chat.'
+GUIDE = 'Voice chat on. Ask me for a sound, or press two for studio knocks.'
+KEYS = 'One records three seconds. Two plays my knocks. Three replays. Star stops. Zero erases.'
 
 
 class RehearsalStream:
     """Consume an ordered input stream and emit media, mark and clear individually."""
-    def __init__(self, call=None):
+    def __init__(self, call=None, listener=None):
+        self.listener = listener
+        self.chat = False
+        self.window = SpeechWindow()
+        self.job = None
         self.call = call or Call()
         self.call.welcome = PROMPT
         self.playback = None
         self.sequence = 0
+
+    async def abandon(self):
+        if self.job:
+            self.job.cancel()
+            try:
+                await self.job
+            except asyncio.CancelledError:
+                pass
+            self.job = None
+
+    async def interrupt(self, send):
+        await self.abandon()
+        await self.cancel()
+        if self.call.pending:
+            await send(self.call.send('clear'))
+        self.call.pending = None
+        self.call.buffer = b''
+        self.call.state = 'ready'
+
+    async def answer(self, audio, send):
+        # Cancelled CPU jobs can finish privately but cannot revive an old turn.
+        draft = copy.copy(self.call)
+        for key in ('director','dialogue','history','layers','_audio','info'):
+            setattr(draft,key,copy.deepcopy(getattr(self.call,key)))
+        if getattr(draft.voice, "__self__", None) is self.call:
+            draft.voice = draft.narrate
+        events = await asyncio.to_thread(respond,draft,self.listener,audio)
+        self.call.__dict__.update(draft.__dict__)
+        if getattr(self.call.voice, "__self__", None) is draft:
+            self.call.voice = self.call.narrate
+        self.playback = asyncio.create_task(self.play(events,send))
 
     async def cancel(self):
         if self.playback:
@@ -39,7 +75,8 @@ class RehearsalStream:
 
     def process(self, msg):
         if msg['event'] == 'dtmf' and msg['dtmf']['digit'] == '#':
-            return self.call.say(GUIDE)
+            self.chat = bool(self.listener) and not self.chat
+            return self.call.say(GUIDE if self.chat else KEYS)
         return self.call.handle(msg)
 
     async def run(self, incoming, send):
@@ -62,15 +99,23 @@ class RehearsalStream:
                     digit = msg['dtmf']['digit']
                     if digit not in tuple('0123456789*#'):
                         continue
-                    await self.cancel()
-                    if c.pending:
-                        await send(c.send('clear'))
-                    c.pending = None
-                    c.buffer = b''
+                    await self.interrupt(send)
+                    self.window.reset()
+                    if digit=='0':
+                        self.chat = False
                 if event == 'stop':
                     break
                 if event == 'media':
                     if c.state != 'recording':
+                        if self.chat:
+                            media = msg['media']
+                            if media.get('track') != 'inbound' or len(media['payload'])>4096:
+                                raise ValueError('Invalid voice frame')
+                            for kind, audio in self.window.push(decode([media['payload']])):
+                                if kind == 'interrupt':
+                                    await self.interrupt(send)
+                                else:
+                                    self.job = asyncio.create_task(self.answer(audio,send))
                         continue
                     if msg['media'].get('track') != 'inbound':
                         raise ValueError('Expected caller track')
@@ -83,5 +128,7 @@ class RehearsalStream:
                     await self.cancel()
                     self.playback = asyncio.create_task(self.play(events, send))
         finally:
+            self.window.reset()
+            await self.abandon()
             await self.cancel()
             self.call.close()

@@ -54,3 +54,7 @@ footer{margin:25px 0;padding-top:15px;border-top:1px solid var(--fine);color:#55
 #loop[aria-pressed=true]{background:var(--rust);color:white}
 #ask{white-space:nowrap}
 @media(max-width:640px){form{flex-wrap:wrap}form input{flex-basis:100%}#dialogue button{margin-bottom:4px}}
+.layers{border-top:1px solid var(--fine);margin-top:14px;padding-top:8px}
+.layers button{font-size:12px;padding:9px 8px;margin:3px 0}
+#story{margin-top:12px}
+.layers .row{color:#173c34}.layers button:enabled:hover{background:#e4efe9;color:#143b30}
