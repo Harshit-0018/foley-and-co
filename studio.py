@@ -2,7 +2,7 @@
 import audioop
 import functools
 import subprocess
-from director import Director, PLAYS, GENRES, WELCOME, intent
+from director import Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
 from sound import profile, transform
 
@@ -58,7 +58,8 @@ def render(genre, cue, voice=speak):
 
 
 class Call:
-    def __init__(self, voice=speak):
+    def __init__(self, voice=speak, welcome=WELCOME):
+        self.welcome = welcome
         self.voice = voice
         self.serial = 0
         self.close()
@@ -69,6 +70,7 @@ class Call:
         return self.director.genre
 
     def erase(self):
+        self.history = []
         self.director = Director()
         self.buffer = self.cue = b''
         self.source = None
@@ -83,7 +85,7 @@ class Call:
         d = self.director
         return dict(state=self.state, genre=d.genre, cue=bool(self.cue),
                     title=PLAYS[d.genre].title, effect=d.effect, ending=d.ending,
-                    takes=d.takes, source=self.source, info=self.info)
+                    takes=d.takes, canUndo=bool(self.history), source=self.source, info=self.info)
 
     def send(self, event, **data):
         return dict(event=event, streamSid=self.sid, **data)
@@ -105,7 +107,12 @@ class Call:
             self.director.takes += 1
         return self.play(pcm)
 
-    def direct(self, command):
+    def direct(self, command, more=()):
+        # Save only direction settings. Never retain superseded microphone audio.
+        d = self.director
+        previous = (d.genre, d.effect, d.ending)
+        if command in ('stock', 'capture'):
+            self.history.clear()
         out = [self.send('clear')] if self.pending else []
         self.pending = None
         self.buffer = b''
@@ -125,7 +132,15 @@ class Call:
             if command == 'stock':
                 self.cue = knocks()
                 self.source = 'studio'
-            self.director.direct(command)
+            if command == 'undo':
+                if not self.history:
+                    return out + self.say('No earlier direction on this tape. Try a different genre.')
+                d.genre, d.effect, d.ending = self.history.pop()
+            else:
+                for action in (command, *more):
+                    d.direct(action)
+                if self.cue and command != 'stock' and previous != (d.genre, d.effect, d.ending):
+                    self.history = self.history[-7:] + [previous]
             if self.cue:
                 out += self.perform(command == 'replay')
             elif command in ('ending', 'replay'):
@@ -144,7 +159,7 @@ class Call:
                     or not 1 <= len(start['streamSid']) <= 64):
                 raise ValueError('Unsupported stream')
             self.sid = start['streamSid']
-            return self.say(WELCOME)
+            return self.say(self.welcome)
         if not self.sid or msg.get('streamSid') != self.sid:
             raise ValueError('Wrong stream')
         if event == 'stop':
@@ -154,7 +169,8 @@ class Call:
                 self.pending = None
                 self.state = 'ready'
         elif event == 'direction':
-            return self.direct(intent(msg['text']))
+            command, *more = directions(msg['text'])
+            return self.direct(command, more)
         elif event == 'dtmf':
             actions = {**GENRES, '1': 'capture', '2': 'stock', '3': 'replay',
                        '0': 'erase', '9': 'ending', '*': 'stop', '#': 'help'}

@@ -1,6 +1,7 @@
 """Original microplays and a bounded, offline director. Never speak raw input."""
 from dataclasses import dataclass
 import re
+from language import infer
 
 
 @dataclass(frozen=True)
@@ -54,45 +55,67 @@ GENRES = {'4': 'mystery', '5': 'comedy', '6': 'fantasy', '7': 'western', '8': 's
 EFFECTS = ('natural', 'echo', 'reverse', 'low')
 WELCOME = 'Felix here. The sound crew missed the train. Give me a sound, or borrow my three knocks.'
 RETRY = 'I missed that cue. Leave a little silence, then make a sound. Or borrow mine.'
-HELP = 'Try a genre, a new ending, or an echo. Say replay to hear the take again.'
+HELP = 'Try comedy with an echo. Say undo to go back, or replay to hear it again.'
 EMPTY = 'The tape is empty. Choose studio knocks or record a cue first.'
 UNKNOWN = 'You lost me there, partner. Try comedy, mystery, or a new ending.'
 INTRO = 'I am Felix, director of this little radio theatre. You make the noises. I make the trouble.'
 
 
-def intent(text):
-    """Parse a short direction. Audio capture always requires a dedicated control."""
+def directions(text):
+    """Resolve one turn. Only explicit instructions can clear a take."""
     if not isinstance(text, str) or len(text) > 160:
         raise ValueError('Invalid direction')
-    words = set(re.findall('[a-z]+', text.lower()))
-    if words & {'erase', 'clear', 'forget', 'delete'}:
-        return 'erase'
-    if words & {'stop', 'pause', 'quiet', 'cut', 'cancel'}:
-        return 'stop'
-    if words & {'no', 'without', 'remove'} and words & set(EFFECTS):
-        return 'natural'
-    if words & {'not', 'no', 'don', 'never'}:
-        return 'help'
-    for command, triggers in (
-        ('intro', {'who', 'hello', 'hi'}),
-        ('help', {'help', 'instructions', 'how'}),
-        ('memory', {'remember', 'status', 'current'}),
-        ('comedy', {'comedy', 'funny', 'funnier', 'laugh'}),
-        ('mystery', {'detective', 'mystery', 'spooky'}),
-        ('fantasy', {'magic', 'fantasy', 'dragon'}),
-        ('western', {'cowboy', 'western', 'train'}),
-        ('space', {'sci', 'space', 'moon'}),
-        ('natural', {'dry', 'natural', 'original', 'clean'}),
-        ('reverse', {'reverse', 'backwards', 'reversed'}),
-        ('low', {'low', 'deep', 'deeper', 'slow'}),
-        ('echo', {'echo', 'cave'}),
-        ('ending', {'ending', 'twist', 'alternate', 'another'}),
-        ('stock', {'borrow', 'stock', 'sample', 'demo'}),
-        ('replay', {'again', 'repeat', 'play', 'replay'}),
+    phrase = ' '.join(re.findall('[a-z]+', text.lower()))
+    words = set(phrase.split())
+    if words & {'not', 'don', 'never', 'dont', 'cannot'}:
+        return ['help']
+    if '?' not in text and re.fullmatch(
+        r'(?:felix )?(?:please )?(?:erase|clear|forget|delete|reset)'
+        r'(?: (?:the |my |this )?(?:take|cue|recording|it|this|everything|session))?(?: please)?',
+        phrase
     ):
-        if words & triggers:
-            return command
-    return 'unknown'
+        return ['erase']
+    if words & {'stop', 'pause', 'cut', 'cancel'}:
+        return ['stop']
+    if words & {'remember', 'status', 'current'}:
+        return ['memory']
+    if words & {'help', 'instructions'}:
+        return ['help']
+    if words & {'undo', 'revert'}:
+        return ['undo']
+    if words & {'no', 'without', 'remove'} and not words & set(EFFECTS):
+        return ['help']
+    choices = []
+    if words & {'borrow', 'stock', 'sample', 'demo'}:
+        choices.append('stock')
+    genres = {'comedy': {'comedy','funny','funnier','laugh'},
+              'mystery': {'detective','mystery','spooky'},
+              'fantasy': {'magic','fantasy','dragon'},
+              'western': {'cowboy','western','train'},
+              'space': {'sci','space','moon'}}
+    genre = next((k for k,v in genres.items() if words & v), None) or infer(phrase)
+    if genre:
+        choices.append(genre)
+    treatments = {'natural': {'dry','natural','original','clean','no','without','remove'},
+                  'reverse': {'reverse','backwards','reversed'},
+                  'low': {'low','deep','deeper','slow'},
+                  'echo': {'echo','cave'}}
+    effect = next((k for k,v in treatments.items() if words & v), None)
+    if effect:
+        choices.append(effect)
+    if words & {'ending','twist','alternate'}:
+        choices.append('ending')
+    if choices:
+        return choices
+    if words & {'who','hello','hi'}:
+        return ['intro']
+    if words & {'again','repeat','play','replay'}:
+        return ['replay']
+    return ['unknown']
+
+
+def intent(text):
+    return directions(text)[0]
 
 
 @dataclass

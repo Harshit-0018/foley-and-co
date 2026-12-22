@@ -58,6 +58,7 @@ function enabled(on) {
   $('start').hidden=on;
   $('start').disabled=on;
   $('save').disabled=!on || !scene;
+  $('undo').disabled=!on || !current?.canUndo;
   $('replay').disabled=$('ending').disabled=!on || !current?.cue;
 }
 function stopMic() {
@@ -84,7 +85,7 @@ function key(digit) {send('dtmf',{dtmf:{digit}});}
 function forget() {
   scene=null;
   current=null;
-  $('save').disabled=true;
+  $('save').disabled=$('undo').disabled=true;
   $('direction').value='';
   $('speechNote').textContent='On-device English only. You can also type a direction.';
   $('take').textContent='00';
@@ -107,7 +108,8 @@ function display(msg) {
 function receive({data}) {
   const msg=JSON.parse(data);
   if (msg.id!==epoch || msg.state==='recording') return;
-  if (!msg.cue) scene=null;
+  if(!msg.cue && current?.cue)forget();
+  if(!msg.cue)scene=null;
   display(msg);
   label.textContent=msg.state==='playing'?'Playing':'Ready';
   const media=msg.events.filter(m=>m.event==='media');
@@ -165,7 +167,7 @@ $('end').onclick=()=>disconnect('Session ended');
 window.addEventListener('pagehide',()=>disconnect('Session ended'));
 function direct(text,digit) {
   cancel();
-  if(digit==='0' || /\b(erase|clear|forget|delete)\b/i.test(text))forget();
+  if(digit==='0')forget();
   label.textContent='Preparing…';
   if(digit) key(digit);
   else send('direction',{text});
@@ -178,6 +180,7 @@ document.querySelector('form').onsubmit=e=>{
   if(text)direct(text);
   $('direction').value='';
 };
+$('undo').onclick=()=>direct('undo');
 $('save').onclick=()=>{
   if(!scene)return;
   const url=URL.createObjectURL(new Blob([wav(scene)],{type:'audio/wav'}));
