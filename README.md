@@ -1,7 +1,38 @@
-# foley-and-co
+# Foley & Co.
+
 An interactive AI radio theatre where callers collaborate with a fictional director to transform everyday sounds into personalized audio dramas, powered by Twilio.
 
-## Phase 0 · Track 2
+## Track 2 · Offline rehearsal
+
+Try a midnight mystery, a comedy or a fantasy with your own sound cue. Felix currently uses scripted dialogue and local Flite narration. There is no active Twilio number, cloud backend, speech recognition or LLM. No account or API key is needed.
+
+### Run locally
+
+Use CPython 3.12, FFmpeg with the flite filter on PATH and a modern desktop browser. Verify the filter with `ffmpeg -filters`. Install dependencies once, then run offline from the project root.
+
+```sh
+python -m pip install -r requirements.txt
+python -m uvicorn server:app --host 127.0.0.1 --port 8765
+```
+
+Open http://127.0.0.1:8765/ and select **Start rehearsal**. Try **Test three knocks** first. For a personal cue, wear headphones and select **Record 3 seconds**. Knock after the recording indicator appears. Switch genre to reuse the same cue. **Stop & erase** discards the cue and interrupts playback. **Use studio effect** works without microphone permission. The buttons simulate phone keypad actions. Idle connections expire after 90 seconds.
+
+The browser buffers a short clip, resamples to 8 kHz mono and sends 20 ms μ-law frames over a local socket. The server trims quiet margins, mixes the cue into a narrated scene and sends audio with a playback marker. Each session keeps its own cue in memory. Only fixed narration is cached. No caller audio is written to disk.
+
+**Local use only.** The simulator uses batched responses and custom UI messages. It is not a public Twilio endpoint. Do not tunnel it or bind to a public interface.
+
+### Verify
+
+- `python -m unittest -v` runs 21 tests including 200 combinations of synthetic knock level and delay.
+- With the server running, `python socket_check.py` checks origin rejection, the audio round trip, interruption, acknowledgement and cleanup.
+- `node client_check.mjs` tests the client codec and simulated playback controls with Node 22 or newer.
+- Optional, pending real browser verification: install Playwright and Chromium, then run `python browser_check.py` with the server active. This uses a fake microphone.
+
+### Live integration still pending
+
+A dedicated signed Twilio endpoint must handle individual stream messages, real audio pacing and speech interruptions. Verify phone filtering, actual consent, speech recognition, dialogue generation and latency on a funded test line before claiming live functionality.
+
+## Phase 0
 Felix, an eccentric radio director, recruits the caller to make sound effects for a tiny radio play. The first episode is a midnight mystery. Three knocks from the caller become a visitor at the door.
 
 ## Offline audio probe
