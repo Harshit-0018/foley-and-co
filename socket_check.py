@@ -34,3 +34,35 @@ with connect(url,origin='http://127.0.0.1:8765',proxy=None) as ws:
     send('stop')
     assert read()['state']=='closed'
     print('Local socket passed. Scene length',len(audio)/16000,'seconds')
+
+
+def independent_session(n):
+    with connect(url+'?view=studio',origin='http://127.0.0.1:8765',proxy=None) as conn:
+        def run(event, **fields):
+            conn.send(json.dumps(dict(event=event,streamSid=str(n),id=n,**fields)))
+            result=json.loads(conn.recv(timeout=20))
+            assert result['id']==n
+            assert all(m['streamSid']==str(n) for m in result['events'])
+            return result
+        assert not run('start',start=dict(streamSid=str(n),mediaFormat=FORMAT))['cue']
+        result=run('direction',text='western' if n%2 else 'space')
+        assert result['genre']==('western' if n%2 else 'space')
+        result=run('dtmf',dtmf=dict(digit='2'))
+        assert result['source']=='studio' and result['info']['count']==3
+        assert result['genre']==('western' if n%2 else 'space')
+        assert not run('stop')['cue']
+
+
+from concurrent.futures import ThreadPoolExecutor
+from websockets.exceptions import ConnectionClosed
+with ThreadPoolExecutor(max_workers=4) as pool:
+    list(pool.map(independent_session,range(8)))
+for invalid in ('bad json','[]','{}','x'*8193):
+    with connect(url,origin='http://127.0.0.1:8765',proxy=None) as conn:
+        conn.send(invalid)
+        try:
+            conn.recv(timeout=5)
+            raise AssertionError('Invalid input accepted')
+        except ConnectionClosed as exc:
+            assert exc.rcvd.code == 1008
+print('8 isolated sessions and malformed socket checks passed')

@@ -1,98 +1,67 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>Foley & Co. · Rehearsal room</title>
-<style>
-*{box-sizing:border-box}body{background:#f3eee2;color:#222d2b;font:16px/1.5 system-ui;margin:0}
-main{max-width:680px;margin:6vh auto;padding:24px}header,footer{display:flex;justify-content:space-between;align-items:center;font: bold 12px monospace;letter-spacing:1px}
-h1{font: bold clamp(48px,10vw,88px)/1 Georgia;letter-spacing:-3px;margin:28px 0 12px}
-section{background:#183f3b;color:#fff8df;padding:24px;border-radius:16px;margin:28px 0}
-output{display:block;color:#ffcd85;font: bold 17px monospace;margin-bottom:18px}
-nav{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-button{font:600 15px system-ui;border:1px solid #a8bdb5;border-radius:8px;background:transparent;color:inherit;padding:12px;cursor:pointer}
-button:disabled{opacity:.45;cursor:default}button:hover:enabled,button[aria-pressed=true]{background:#f9dfa1;color:#183f3b}
-#start,#mic{background:#fcb882;color:#192d29;border:none}small{display:block;color:#c3d9d2}
-footer{border-top:1px solid;padding-top:14px}
-</style>
-<main><header>STUDIO 01 <span>OFFLINE REHEARSAL</span></header>
-<h1>Foley &amp; Co.</h1>
-Felix needs a sound crew. Knock on your desk and hear your rhythm in a tiny radio play.
-<section><output id=status aria-live=polite>Studio closed</output>
-<button id=start>Start rehearsal</button>
-<nav><button data-key=4>Mystery</button><button data-key=5>Comedy</button><button data-key=6>Fantasy</button></nav>
-<nav><button id=mic>Record 3 seconds</button><button id=sample>Test three knocks</button><button data-key=2>Use studio effect</button></nav>
-<small>Only Record activates your mic. Your clip stays in local memory until replaced, cleared or disconnected. Use headphones.</small>
-<nav><button data-key=3>Replay</button><button data-key=0>Stop &amp; erase</button><button id=end>Hang up</button></nav></section>
-<footer>8 KHZ · MONO <span>LOCAL AUDIO ONLY</span></footer></main>
-<script>
-const el=id=>document.getElementById(id), sid='local', label=el('status')
-let socket,ctx,source,stream,epoch=0
-function buttons(on){document.querySelectorAll('nav button').forEach(b=>b.disabled=!on);el('start').disabled=on}
-buttons(false)
-function cancel(){
- epoch++
- if(source){source.onended=null;source.stop();source=null}
- stream?.getTracks().forEach(t=>t.stop());stream=null
-}
-function send(event,data={}){socket.send(JSON.stringify({event,streamSid:sid,...data}))}
-function key(digit){send('dtmf',{dtmf:{digit}})}
-function decode(n){n=255-n;return ((n&128)?-1:1)*((((n&15)*8+132)<<((n>>4)&7))-132)/32768}
-function encode(x){
- let v=Math.min(32635,Math.abs(Math.round(x*32768)))+132
- let e=Math.floor(Math.log2(v))-7
- return 255-((x<0?128:0)|(e<<4)|((v>>(e+3))&15))
-}
-function receive({data}){
- const msg=JSON.parse(data)
- if(!Array.isArray(msg)){
- if(!stream || !stream.active)label.value=msg.state.toUpperCase()+' / '+msg.genre+(msg.cue?' / cue loaded':'')
- document.querySelectorAll('[data-key]').forEach(b=>b.setAttribute('aria-pressed',String(['mystery','comedy','fantasy'][b.dataset.key-4]===msg.genre)))
- return
- }
- let raw='',mark
- for(const item of msg){
- if(item.event==='clear'&&source){source.onended=null;source.stop();source=null}
- if(item.event==='media')raw+=atob(item.media.payload)
- if(item.event==='mark')mark=item.mark
- }
- if(!raw)return
- const buf=ctx.createBuffer(1,raw.length,8000),samples=buf.getChannelData(0)
- for(let i=0;i<raw.length;i++)samples[i]=decode(raw.charCodeAt(i))
- source=ctx.createBufferSource();source.buffer=buf;source.connect(ctx.destination)
- source.onended=()=>{source=null;send('mark',{mark})};source.start()
-}
-el('start').onclick=async()=>{
- buttons(true);ctx=new AudioContext();await ctx.resume()
- socket=new WebSocket('ws://'+location.host+'/rehearse')
- socket.onopen=()=>send('start',{start:{streamSid:sid,mediaFormat:{encoding:'audio/x-mulaw',sampleRate:8000,channels:1}}})
- socket.onmessage=receive
- socket.onclose=()=>{cancel();ctx.close();buttons(false);label.value='Disconnected · start again'}
-}
-document.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>{cancel();key(b.dataset.key)})
-el('end').onclick=()=>{cancel();socket.close()}
-function upload(frames){key('1');for(const payload of frames)send('media',{media:{payload}})}
-el('sample').onclick=async()=>{cancel();const id=epoch;const frames=await(await fetch('/sample')).json();if(epoch===id)upload(frames)}
-el('mic').onclick=async()=>{
- cancel();const id=epoch
- try{
- const input=await navigator.mediaDevices.getUserMedia({audio:{noiseSuppression:false,echoCancellation:false,autoGainControl:false}})
- if(epoch!==id){input.getTracks().forEach(t=>t.stop());return}
- stream=input
- const recorder=new MediaRecorder(input),parts=[]
- recorder.ondataavailable=e=>parts.push(e.data)
- recorder.onstop=async()=>{
- input.getTracks().forEach(t=>t.stop())
- if(epoch!==id)return
- try{
- const clip=await ctx.decodeAudioData(await new Blob(parts).arrayBuffer())
- const offline=new OfflineAudioContext(1,24000,8000),node=offline.createBufferSource()
- node.buffer=clip;node.connect(offline.destination);node.start()
- const pcm=(await offline.startRendering()).getChannelData(0)
- let frames=[]
- for(let i=0;i<pcm.length;i+=160)frames.push(btoa(String.fromCharCode(...Array.from(pcm.slice(i,i+160),encode))))
- if(id===epoch)upload(frames)
- }catch{if(id===epoch)label.value='Could not read clip. Try again.'}
- }
- key('0');recorder.start();label.value='RECORDING · knock now'
- setTimeout(()=>{if(recorder.state==='recording')recorder.stop()},3000)
- }catch{if(id===epoch){cancel();label.value='Mic unavailable · use studio effect'}}
-}
-</script></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foley &amp; Co. · Studio 01</title>
+<link rel="stylesheet" href="/studio.css">
+<script defer src="/client.js"></script>
+</head>
+<body>
+<header><div class="brand"><i aria-hidden="true">◉</i> Foley &amp; Co.</div>
+<span class="kicker">STUDIO 01 &nbsp; / &nbsp; RADIO THEATRE</span>
+<span class="tag">● &nbsp; Local rehearsal</span></header>
+<main>
+<div class="intro"><div><div class="label">THE SOUND DEPARTMENT &nbsp; / &nbsp; TAKE <span id="take">00</span></div>
+<h1 id="title">The Midnight Piano</h1></div>
+<button id="end" disabled>End session</button></div>
+<div class="layout">
+<article>
+<section class="deck">
+<div class="row"><output id="status" aria-live="polite">Ready to rehearse</output><span class="time" id="clock">0:00 / 0:00</span></div>
+<canvas id="wave" width="1200" height="192" aria-label="Scene waveform with playback position"></canvas>
+<div class="row"><span id="cue">No cue loaded</span><span>8 kHz · Mono</span></div>
+<div class="controls">
+<button id="start" class="primary">▶ &nbsp; Start rehearsal</button>
+<button data-key="3" id="replay" disabled>▶ Replay</button>
+<button data-key="*" disabled>■ Stop</button>
+<button id="save" disabled>↓ WAV</button>
+</div>
+</section>
+<section class="paper">
+<div class="label">DIRECTOR’S BOOTH &nbsp; / &nbsp; FELIX</div>
+<div id="script" aria-live="polite">“My sound crew missed the last train. Fancy taking their place?”</div>
+<form><input id="direction" maxlength="160" placeholder="Try “make it funny” or “another ending”" aria-label="Direction for Felix" disabled>
+<button id="send" disabled>Direct ↗</button></form>
+<small>Local scripted dialogue · Try “who are you?”, “help” or “what do you remember?”</small>
+<button id="talk" disabled>Speak a direction</button>
+<small id="speechNote">Uses your mic only on request with an existing on-device English speech pack. Otherwise type above.</small>
+</section>
+</article>
+<aside>
+<section><h2><span>01</span> Sound cue</h2>
+<button class="wide" id="mic" disabled>● &nbsp; Record 3 seconds</button>
+<button class="wide" data-key="2" id="stock" disabled>Use studio knocks</button>
+<small>Wear headphones. Record samples a cue. Your clip stays in local memory until replaced, erased or disconnected.</small>
+<button data-key="0" id="erase" disabled>Erase take &amp; reset</button>
+</section>
+<section><h2><span>02</span> Genre</h2>
+<div class="pills">
+<button data-key="4" data-genre="mystery" aria-pressed="true" disabled>Mystery</button>
+<button data-key="5" data-genre="comedy" disabled>Comedy</button>
+<button data-key="6" data-genre="fantasy" disabled>Fantasy</button>
+<button data-key="7" data-genre="western" disabled>Western</button>
+<button data-key="8" data-genre="space" disabled>Space</button>
+</div></section>
+<section><h2><span>03</span> Cue treatment</h2>
+<div class="pills">
+<button data-fx="natural" aria-pressed="true" disabled>Natural</button>
+<button data-fx="echo" disabled>Echo</button>
+<button data-fx="reverse" disabled>Reverse</button>
+<button data-fx="low" disabled>Low pitch</button>
+</div>
+<button data-key="9" class="wide" id="ending" disabled>Try ending B ↗</button>
+</section>
+</aside></div>
+<footer>FOLEY &amp; CO. &nbsp; • &nbsp; OFFLINE EDITION <span>No calls or cloud services</span></footer>
+</main></body></html>

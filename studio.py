@@ -2,28 +2,28 @@
 import audioop
 import functools
 import subprocess
+from director import Director, PLAYS, GENRES, WELCOME, intent
 from foley import RATE, FRAME, decode, packets, knocks, mix
+from sound import profile, transform
 
 FORMAT = dict(encoding='audio/x-mulaw', sampleRate=RATE, channels=1)
 WINDOW = 3 * RATE * 2
-LINES = {
-    'welcome': 'Felix here. Our sound crew missed the last train. Can you knock for us? Press one to sample three seconds, or two for a studio effect.',
-    'retry': 'I missed that cue. Press one to try again, or two to borrow my sound.',
-    'mystery': ('Midnight. Someone knocked from inside the locked piano.',
-                'I lifted the lid. Inside lay a tiny invitation to my own funeral.'),
-    'comedy': ('The mayor tapped on the door of the chicken coop.',
-               'A hen answered. Sorry sir. Your appointment was for fry day.'),
-    'fantasy': ('At sunrise the dragon tapped on the shell.',
-                'Out stepped a very small knight, already demanding a rematch.')
-}
 
-@functools.lru_cache(maxsize=10)
+
+@functools.lru_cache(maxsize=96)
 def speak(line):
-    # Only fixed script lines are passed to the filter.
+    # Script only. Do not interpolate transcripts into a filter graph.
+    if not all(ch.isalpha() or ch in ' .?!,' for ch in line):
+        raise ValueError('Unexpected script punctuation')
+    cast = {'mystery': 'awb', 'comedy': 'slt', 'fantasy': 'slt',
+            'western': 'rms', 'space': 'awb'}
+    voice = next((cast[key] for key, play in PLAYS.items()
+                  if line in play.endings), 'kal16')
     return subprocess.check_output([
         'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-        f"flite=text='{line}':voice=kal", '-ar', str(RATE), '-ac', '1',
+        f"flite=text='{line}':voice={voice}", '-ar', str(RATE), '-ac', '1',
         '-f', 's16le', '-'], timeout=10)
+
 
 def trim(pcm):
     """Retain cue timing and margins, reject silence and steady background."""
@@ -39,28 +39,51 @@ def trim(pcm):
     part = pcm[max(0, hits[0]-3)*width:(hits[-1]+7)*width]
     return audioop.mul(part, 2, min(8, 24000/audioop.max(part, 2)))
 
+
+def compose(director, cue, voice):
+    shape, count = profile(cue)
+    lines = director.lines(shape)
+    opening, observation, ending = map(voice, lines)
+    gap = bytes(RATE // 2)
+    clip = transform(cue, director.effect)
+    bed = bytes(len(clip) + len(gap))
+    start = (len(opening) + len(gap)) / (2 * RATE) + .1
+    pcm = opening + gap + mix(bed, clip, 800) + gap + observation + gap + ending
+    return pcm, dict(lines=lines, shape=shape, count=count, start=start,
+                     duration=len(clip)/(2*RATE))
+
+
 def render(genre, cue, voice=speak):
-    first, last = LINES[genre]
-    gap = bytes(RATE//2)
-    # A quiet, decaying studio bell under the effect.
-    bell = audioop.mul(knocks()[:1280], 2, .15)
-    bed = (bell + bytes(len(cue)+len(gap)))[:len(cue)+len(gap)]
-    return voice(first) + gap + mix(bed, cue, 800) + gap + voice(last)
+    return compose(Director(genre), cue, voice)[0]
+
 
 class Call:
     def __init__(self, voice=speak):
         self.voice = voice
-        self.sid = None
-        self.genre = 'mystery'
         self.serial = 0
         self.close()
         self.state = 'new'
 
-    def close(self):
-        self.state = 'closed'
+    @property
+    def genre(self):
+        return self.director.genre
+
+    def erase(self):
+        self.director = Director()
         self.buffer = self.cue = b''
-        self.pending = None
-        self.sid = None
+        self.source = None
+        self.info = {}
+
+    def close(self):
+        self.erase()
+        self.state = 'closed'
+        self.pending = self.sid = None
+
+    def snapshot(self):
+        d = self.director
+        return dict(state=self.state, genre=d.genre, cue=bool(self.cue),
+                    title=PLAYS[d.genre].title, effect=d.effect, ending=d.ending,
+                    takes=d.takes, source=self.source, info=self.info)
 
     def send(self, event, **data):
         return dict(event=event, streamSid=self.sid, **data)
@@ -72,16 +95,56 @@ class Call:
         return [self.send('media', media={'payload': p}) for p in packets(pcm)] + [
             self.send('mark', mark={'name': self.pending})]
 
+    def say(self, line):
+        self.info = {'lines': [line]}
+        return self.play(self.voice(line))
+
+    def perform(self, replay=False):
+        pcm, self.info = compose(self.director, self.cue, self.voice)
+        if not replay:
+            self.director.takes += 1
+        return self.play(pcm)
+
+    def direct(self, command):
+        out = [self.send('clear')] if self.pending else []
+        self.pending = None
+        self.buffer = b''
+        self.state = 'ready'
+        if command == 'erase':
+            self.erase()
+        elif command == 'capture':
+            self.source = None
+            self.cue = b''
+            self.info = {}
+            self.state = 'recording'
+        elif command == 'stop':
+            pass
+        elif command in ('memory', 'unknown', 'intro', 'help'):
+            out += self.say(self.director.reply(command, bool(self.cue)))
+        else:
+            if command == 'stock':
+                self.cue = knocks()
+                self.source = 'studio'
+            self.director.direct(command)
+            if self.cue:
+                out += self.perform(command == 'replay')
+            elif command in ('ending', 'replay'):
+                out += self.say(self.director.reply('empty', False))
+            else:
+                self.info = {}
+        return out
+
     def handle(self, msg):
         event = msg['event']
         if event == 'connected' and self.state == 'new':
             return []
         if event == 'start' and self.state == 'new':
             start = msg['start']
-            if start['mediaFormat'] != FORMAT or not start['streamSid']:
+            if (start['mediaFormat'] != FORMAT or not isinstance(start['streamSid'], str)
+                    or not 1 <= len(start['streamSid']) <= 64):
                 raise ValueError('Unsupported stream')
             self.sid = start['streamSid']
-            return self.play(self.voice(LINES['welcome']))
+            return self.say(WELCOME)
         if not self.sid or msg.get('streamSid') != self.sid:
             raise ValueError('Wrong stream')
         if event == 'stop':
@@ -90,27 +153,14 @@ class Call:
             if self.pending and msg['mark']['name'] == self.pending:
                 self.pending = None
                 self.state = 'ready'
+        elif event == 'direction':
+            return self.direct(intent(msg['text']))
         elif event == 'dtmf':
-            key = msg['dtmf']['digit']
-            if key not in ('1','2','3','4','5','6','0'):
-                return []
-            out = [self.send('clear')] if self.pending else []
-            self.pending = None
-            self.buffer = b''
-            self.state = 'ready'
-            if key == '1':
-                self.cue = b''
-                self.state = 'recording'
-            elif key == '0':
-                self.cue = b''
-            else:
-                if key == '2':
-                    self.cue = knocks()
-                if key in ('4','5','6'):
-                    self.genre = {'4':'mystery','5':'comedy','6':'fantasy'}[key]
-                if self.cue:
-                    out += self.play(render(self.genre, self.cue, self.voice))
-            return out
+            actions = {**GENRES, '1': 'capture', '2': 'stock', '3': 'replay',
+                       '0': 'erase', '9': 'ending', '*': 'stop', '#': 'help'}
+            command = actions.get(msg['dtmf']['digit'])
+            if command:
+                return self.direct(command)
         elif event == 'media' and self.state == 'recording':
             data = msg['media']['payload']
             if not isinstance(data, str) or len(data) > 4096:
@@ -120,6 +170,8 @@ class Call:
                 self.cue = trim(self.buffer)
                 self.buffer = b''
                 if not self.cue:
-                    return self.play(self.voice(LINES['retry']))
-                return self.play(render(self.genre, self.cue, self.voice))
+                    return self.say(self.director.reply('retry', False))
+                self.source = 'mic'
+                self.director.misses = 0
+                return self.perform()
         return []
