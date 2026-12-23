@@ -4,9 +4,73 @@
 
 [Listen to the 35-second demo](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/three-knocks.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip) · [Local setup](#start-the-studio) · [Mobile view](demo/mobile.webp)
 
+**Twilio Voice AI Hackathon · Track 2 · Voice-first NPC**
+
+[Live demo and recordings](#live-demo-and-recordings) · [How it works](#how-it-works-in-plain-english) · [Architecture](#system-architecture) · [Setup](#start-the-studio) · [Tests](#verification) · [Phone pilot](PHONE.md)
+
 ![Foley and Co. studio entrance](demo/cover.webp)
 
 [Inbound pilot and offline checks](PHONE.md) · Live access is disabled by default.
+
+## Live demo and recordings
+
+**Start with [Three knocks in 35 seconds](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/three-knocks.mp3).** At 0:14 the same sound changes meaning. At 0:27 a caller asks Felix how to make rain.
+
+| What you want to do | Where to start | What you need |
+| --- | --- | --- |
+| Listen right now | Pick any of the ten MP3s below | A browser or music player |
+| Compare five stories side by side | [Download the ZIP](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip), extract it and open [demo/index.html](demo/index.html) from the extracted folder | A browser. No server or microphone. The GitHub file page shows the source. |
+| Direct a scene live | [Start the studio](#start-the-studio), open [127.0.0.1:8765](http://127.0.0.1:8765/) and choose **Play the demo** | Python 3.12 and FFmpeg with Flite |
+| Talk to Felix | [Enable local speech](#set-up-conversational-voice) and choose **Talk to Felix** | Local Qwen and Vosk models, a microphone and preferably headphones |
+| Inspect the phone integration | [Run the offline phone checks](PHONE.md#run-the-rehearsal) | A simulated caller. Public phone access is disabled. |
+
+The live studio runs on your computer. The listening room plays recordings with synchronized text. There is no hosted studio or public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
+
+### Same recording, five roles
+
+Each scene uses the same three evenly spaced knocks, the same natural treatment and the first scripted ending. **Jump to the knocks** in the listening room to compare the reactions.
+
+| Genre | Play the scene | Listen for |
+| --- | --- | --- |
+| Mystery | [The Midnight Piano](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/mystery.mp3) | A secret knock from inside a locked piano |
+| Comedy | [The Great Egg Heist](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/comedy.mp3) | A jury of hens announcing its verdict |
+| Fantasy | [A Knight in a Teacup](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/fantasy.mp3) | A spoon saluting a very small knight |
+| Western | [High Noon Express](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/western.mp3) | A station clock coming back to life |
+| Space | [The Moon Has Mail](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/space.mp3) | A parcel tapping out a launch code |
+
+### Reel, conversation and earlier takes
+
+| Recording | Length | What it demonstrates |
+| --- | ---: | --- |
+| [Three knocks](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/three-knocks.mp3) | 35 s | Mystery, comedy with echo and a voice question |
+| [Making rain](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/felix.mp3) | 9 s | A synthetic spoken question, local transcription and a generated reply |
+| [Piano with echo](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/midnight.mp3) | 14 s | An earlier scripted take with a sound effect |
+| [Red umbrella](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/ai-375.mp3) | 16 s | A generated ending from a mobile-width browser test |
+| [Singing key](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/ai-1280.mp3) | 15 s | A second suggestion in the same mystery |
+
+[Studio entrance](demo/cover.webp) · [Desktop studio](demo/rehearsal.webp) · [Mobile studio](demo/mobile.webp) · [Voice exchange](demo/conversation.webp) · [Earlier AI take](demo/studio.webp)
+
+## How it works in plain English
+
+**Foley** is the art of making sounds for a story. For example, tilting a box of dry rice can sound like rain. In this project, you supply the sound and Felix plays the director. An NPC is a character the player can interact with. Felix listens, responds and changes the scene while you play.
+
+Imagine knocking twice on your desk, waiting a moment, then knocking harder. Here's what happens.
+
+1. **The studio keeps the actual recording.** A *cue* is the short sound the scene needs. A *take* is the complete performance you can replay or save.
+2. **Felix notices the pattern.** He can count separated sound groups and notice a pause or a louder final hit. He cannot tell that you used a desk.
+3. **The story gives the pattern meaning.** In a mystery that louder hit might give away a visitor. In a courtroom full of hens it could split the jury.
+4. **You can change your mind.** Add an echo, switch genres, or ask a question. The studio keeps the original sound so you can undo a direction without recording again.
+
+### Where the AI comes in
+
+| What you try | What decides the response | What happens if a model is unavailable |
+| --- | --- | --- |
+| “Make it funny with an echo” | Command rules choose comedy and echo. A small phrase classifier helps with less direct genre requests. | Commands and the five written plays still work. |
+| “What does my sound mean?” | Felix reads the current reaction from the session. | The reaction is already in the transcript. |
+| “How can I make rain?” | Vosk transcribes speech. Qwen uses the question, a prop suggestion and recent turns. | Type instead if Vosk is missing. General AI chat needs Qwen. |
+| **Rewrite scene** | Qwen proposes three lines. The editor checks wording, the requested prop and timing clues. | Without Qwen, the button is disabled. Rejected drafts may use a labeled authored adaptation or keep the last take. |
+| Listen to Felix | Piper or FFmpeg's Flite voice reads the approved lines. | Flite is the base voice. |
+
 
 ## What to listen for
 
@@ -35,6 +99,9 @@ The two-scene demo works without a microphone, model downloads or an account. **
 2. Record **+ Ambience** and **+ Accent** separately. Ambience loops quietly and dips behind the lead. The accent plays once. Remove either layer independently. Replacing the lead clears both.
 3. With Qwen enabled, type a prop and choose **Rewrite scene**. Felix asks for a new opening, reaction and ending. **Undo** restores the previous script. Felix checks for copied instructions, contradictions in beat count and missing props. When a rewrite fails these checks, a supported prop can receive a labeled **Studio adaptation** using an authored script. Otherwise the previous take stays intact. Mystery endings pair a generated action with a scripted closing beat. Listen before exporting as the small model can miss a clue.
 
+<details>
+<summary>Earlier recordings, screenshots and how they were made</summary>
+
 ### Earlier audio experiments
 
 These captures document earlier versions of the studio and scripts.
@@ -54,6 +121,115 @@ A synthetic caller asks how to make rain. Chromium takes the microphone input, V
 These two takes came from Chromium with synthetic microphone input. The opening and sound analysis are scripted. A local Qwen model wrote each final line from the scene, timing observation and a short suggestion. Flite voices read the result. The first preview above uses a scripted ending.
 
 ![Desktop rehearsal with a generated ending](demo/studio.webp)
+
+</details>
+
+## System architecture
+
+Both entrances use the same Python scene engine. The browser gets a complete take to play and save. The phone adapter sends a short piece of sound every 20 milliseconds so a caller can interrupt. Only the local studio is available by default.
+
+```mermaid
+flowchart TD
+    Browser["Browser • studio.html and client.js"] -->|Local WebSocket| Studio["Studio server • server.py"]
+    Caller["Synthetic caller in tests"] --> Gateway["Signed phone gateway • phone_gateway.py"]
+    Gateway --> Stream["Paced audio • rehearsal_stream.py"]
+    Studio --> Session["One Call per connection • studio.py"]
+    Stream --> Session
+    Session --> Cues["Measure and treat cues • sound.py"]
+    Session --> Script["Choose a script or ask Qwen"]
+    Script --> Speech["Speak lines with Piper or Flite"]
+    Cues --> Mix["Mix the scene • studio.compose"]
+    Speech --> Mix
+    Mix --> Output{"Which connection?"}
+    Output -->|Browser| Wave["Waveform, transcript and WAV"]
+    Output -->|Phone| Frames["Timed audio, clear and mark"]
+```
+
+### Follow one direction through the backend
+
+Select **Try comedy + echo** after a mystery. The browser sends a few words. The backend already has the sound, so it can build the new take without asking for another upload.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as FastAPI
+    participant C as Session
+    participant M as Scene mixer
+    B->>S: direction with text, session ID and request ID
+    S->>C: Dispatch comedy and echo
+    C->>C: Save prior settings for Undo
+    C->>M: Original cue, new settings and layers
+    M->>M: Time narration and apply echo
+    M-->>C: Mixed samples, lines and cue times
+    C-->>S: Audio frames, playback marker and state
+    S-->>B: One batch with the request ID
+    B->>B: Ignore stale replies and highlight the current line
+    B->>S: Acknowledge the marker after playback
+```
+
+### How Felix chooses what to say
+
+```mermaid
+flowchart TD
+    Input["Typed text or a local transcript"] --> Intent{"What is the request?"}
+    Intent -->|Direction| Rules["Command rules and genre matching"]
+    Rules --> State["Update scene settings"]
+    State --> Script["Written play and measured cue reaction"]
+    Intent -->|Scene question| Recall["Read current scene facts"]
+    Intent -->|Open question| Chat["Qwen with recent turns and prop hints"]
+    Intent -->|Rewrite| Draft["Qwen proposes three lines"]
+    Draft --> Edit{"Passes editing checks?"}
+    Edit -->|Yes| Accept["Keep the new lines"]
+    Edit -->|No| Alternative["Labeled studio adaptation or previous take"]
+    Script --> Voice["Local narration"]
+    Recall --> Voice
+    Chat --> Voice
+    Accept --> Voice
+    Alternative --> Voice
+```
+
+**Keeping your take**
+
+Asking a question can change what you hear next without overwriting the scene you want to export. A generated sentence is treated as dialogue. Only the command handler changes studio settings.
+
+### What the mixer does
+
+| Part | How it sounds | Implementation |
+| --- | --- | --- |
+| Narration | Felix sets up the scene, reacts and delivers the reveal. | Speech is synthesized line by line. The lengths determine caption timing. |
+| Lead | Your original sound plays between the opening and reaction. | The selected treatment is applied to a copy. Its start and duration mark the shaded waveform interval. |
+| Ambience | A background sound continues across the scene. | The clip alternates forward and backward and drops in volume under the lead. |
+| Accent | A single extra sound punctuates the action. | The mixer aims for the end of the lead and moves the hit earlier if needed to fit. |
+
+For a full **three-second** cue, 8,000 samples per second give 24,000 mono samples. Each 20 ms frame carries 160 samples, so the browser sends **150 frames**. The audio is compressed to one byte per sample using μ-law, then encoded as text for the socket. Spoken questions take a separate transcription path. The exported WAV uses decoded 16-bit samples.
+
+### Backend reference
+
+[Open the backend guide](ARCHITECTURE.md) for the endpoint table, example messages, state transitions, model boundaries, storage, failure recovery and phone sequence. [PHONE.md](PHONE.md) covers the separate disabled inbound pilot.
+
+| If you want to change… | Start here |
+| --- | --- |
+| Design, recording, waveform or export | [studio.html](studio.html), [studio.css](studio.css), [client.js](client.js) |
+| HTTP routes and studio socket | [server.py](server.py) |
+| Per-session data, playback and Undo | [studio.py](studio.py) |
+| Five plays, cue reactions and genre matching | [director.py](director.py), [language.py](language.py) |
+| Timing, audio effects and phone-format samples | [sound.py](sound.py), [foley.py](foley.py) |
+| Conversation, writing and quality checks | [conversation.py](conversation.py), [local_ai.py](local_ai.py), [story_editor.py](story_editor.py) |
+| Speech recognition and neural narration | [speech.py](speech.py), [neural_voice.py](neural_voice.py) |
+| Inbound pilot, playback pacing and interruption | [phone_app.py](phone_app.py), [phone_gateway.py](phone_gateway.py), [rehearsal_stream.py](rehearsal_stream.py), [phone_voice.py](phone_voice.py) |
+| Listening room and audio previews | [demo/index.html](demo/index.html), [make_gallery.py](make_gallery.py), [make_preview.py](make_preview.py), [make_showreel.py](make_showreel.py) |
+
+### Common first-run questions
+
+| Symptom | First check |
+| --- | --- |
+| The local link refuses to connect | Start Uvicorn from the repository root and keep that terminal open. The listening room works without it. |
+| The listening room has no audio | Extract the entire ZIP. Keep the MP3s and `scenes.js` beside `demo/index.html`. |
+| Felix cannot speak | Check that `ffmpeg -filters` includes `flite`. Try the stock knocks with the volume up. |
+| Talk or rewrite is unavailable | Check the optional models below and restart the studio after installing them. |
+| Felix hears the background instead of my taps | Use headphones and leave a short silence before tapping. Compare with the studio knocks. |
+| I want to test a call without a number | Use [the offline phone checks](PHONE.md#run-the-rehearsal). Keep the live mode unset. |
+
 
 ## Track 2 · Local rehearsal
 
@@ -211,3 +387,12 @@ The gateway test uses an in-process HTTP and WebSocket client, a fictitious orig
 The server keeps cue samples in memory for the current connection, with a 90-second idle timeout. Neural playback keeps up to 20 synthesized lines per session. Reset and disconnect clear this cache. Exported files remain on your device after reset. The rehearsal endpoint is for loopback only. Do not expose it publicly.
 
 Live Twilio validation is pending. Keep the gateway offline until credits and spending controls are confirmed. Real-call testing still needs to verify signatures through the hosting proxy, latency, speech interruption, noise, consent and hangup behavior. None of the offline checks provision resources or place calls.
+
+## Working on the project
+
+- **Changing a story?** Edit [director.py](director.py), then run `python -m unittest test_director test_phase8`. Check both endings. The same knock should mean something different in each genre.
+- **Refreshing the gallery?** Run `python make_gallery.py` and then `python gallery_check.py` with Playwright and Chromium installed. Keep the five audio files and [caption timings](demo/scenes.js) together.
+- **Changing a phone event?** Run `python phone_preflight.py` with the phone dependencies installed. This uses invented credentials. Keep the live mode disabled.
+- **Reporting a problem?** Include the browser and Python versions, the selected scene, the exact direction and what you heard. Use the built-in knocks to reproduce it without sharing a private recording.
+
+Keep model weights, credentials, phone numbers and personal microphone captures out of commits. The published listening room uses synthetic knocks and local narration.
