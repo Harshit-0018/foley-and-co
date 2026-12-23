@@ -3,7 +3,7 @@ let writer
 onmessage=async ({data})=>{
   try{
     if(data.load){
-      const {pipeline,env,TextStreamer}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js')
+      const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js')
       env.allowLocalModels=false
       env.backends.onnx.wasm.numThreads=1
       const model=await pipeline('text-generation','HuggingFaceTB/SmolLM2-135M-Instruct',{
@@ -12,17 +12,17 @@ onmessage=async ({data})=>{
         }
       })
       writer=async messages=>{
-        const streamer=new TextStreamer(model.tokenizer,{skip_prompt:true,skip_special_tokens:true,
-          callback_function:part=>postMessage({part})})
-        const result=await model(messages,{max_new_tokens:54,do_sample:false,repetition_penalty:1.13,streamer})
-        const answer=result[0].generated_text.at(-1).content.trim()
-        const complete=answer.match(/^.*?[.!?]+["’”']?(?=\s|$)(?:\s+.*?[.!?]+["’”']?(?=\s|$))?/s)
-        return complete?.[0] || (answer ? answer+'…' : '')
+        // Start direct answers in the right place, then let the model supply the detail.
+        const question=messages.at(-1).content
+        const inside=question.match(/^what(?: is|['’]s) (?:in|inside) (.{2,55})[?]$/i)
+        const lead=inside?'Inside '+inside[1]+' is':/^what happens next[?]?$/i.test(question)?'Just then,':''
+        const prompt=model.tokenizer.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true})+lead
+        const result=await model(prompt,{max_new_tokens:46,do_sample:false,repetition_penalty:1.12,return_full_text:false})
+        return (lead+' '+result[0].generated_text.trim()).trim()
       }
       postMessage({ready:true})
     }else{
       const text=await writer(data.messages)
-      if(!text)throw Error('Empty completion')
       postMessage({text})
     }
   }catch(e){console.warn('Felix worker',e.message);postMessage({failed:true})}

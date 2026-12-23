@@ -1,3 +1,4 @@
+import {rehearsal,review} from './story.mjs'
 import {useEffect,useRef,useState} from 'react'
 
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -10,11 +11,17 @@ const guidance=[
 ]
 export default function Felix({i,choose,mix,busy,player,muted,playing}){
  const [phase,set]=useState('off'),[progress,report]=useState(''),[input,edit]=useState('')
- const [log,show]=useState([]),[draft,stream]=useState(''),[voice,talk]=useState(false)
+ const [log,show]=useState([]),[voice,talk]=useState(false)
  const [listening,listen]=useState(false),[note,notify]=useState('')
  const worker=useRef(),timer=useRef(),mic=useRef(),history=useRef([]),box=useRef(),audible=useRef(false)
  const locked=busy||listening||phase==='thinking'
  const scene=scenes[i]
+ const takes=useRef(null),pending=useRef(null),current=useRef(i)
+ if(!takes.current)takes.current=scenes.map((_,n)=>rehearsal(n))
+ current.current=i
+ useEffect(()=>{
+   if(pending.current&&pending.current.index!==i)stop('Scene changed. Enable AI again for open questions.')
+ },[i])
  useEffect(()=>{if(location.hash==='#felix')document.getElementById('felix').scrollIntoView()},[])
  audible.current=voice&&!muted&&!playing&&!busy&&!listening
  function silence(){
@@ -23,7 +30,7 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
  }
  useEffect(()=>{if(playing||busy||muted||!voice)silence()},[playing,busy,muted,voice])
  useEffect(()=>()=>{silence();clearTimeout(timer.current);worker.current?.terminate()},[])
- useEffect(()=>{box.current.scrollTop=box.current.scrollHeight},[log,draft])
+ useEffect(()=>{box.current.scrollTop=box.current.scrollHeight},[log])
  function say(text){
    if(!audible.current||!window.speechSynthesis)return
    const synth=window.speechSynthesis
@@ -34,15 +41,15 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    line.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))notify('Read-aloud unavailable. Follow the text here.')}
    synth.speak(line)
  }
- function add(role,text,label){
-   const entry={role,content:text,label}
+ function add(role,text,label,index=current.current){
+   const entry={role,content:text,label,index}
    history.current=[...history.current.slice(-11),entry]
    show(history.current)
    if(role==='assistant')say(text)
  }
  function stop(message=''){
    clearTimeout(timer.current);worker.current?.terminate();worker.current=null
-   set('off');stream('');report('');notify(message)
+   pending.current=null;set('off');report('');notify(message)
  }
  function enable(){
    if(location.protocol==='file:'){notify('Open the hosted demo or localhost for AI. Studio tips work offline.');return}
@@ -57,9 +64,13 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
        if(worker.current!==w)return
        if(d.failed)return fail()
        if(d.mb!=null){report('Downloaded '+d.mb+' MB of model data');return}
-       if(d.part!=null){stream(s=>s+d.part);return}
-       clearTimeout(timer.current);report('');set('ready');stream('')
-       if(d.text)add('assistant',d.text,'Felix · AI')
+       clearTimeout(timer.current);report('');set('ready');
+       const job=pending.current
+       pending.current=null
+       if(job&&job.index===current.current){
+         const text=review(d.text||'',job.q,job.previous)
+         add('assistant',text||takes.current[job.index].fallback(),text?'Felix · AI':'Felix · story desk')
+       }
      }
      w.postMessage({load:true})
    }catch{fail()}
@@ -70,10 +81,10 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    silence();player.current.pause();edit('');notify('')
    const target=scenes.findIndex(s=>new RegExp('\\b'+s.genre+'\\b','i').test(q))
    const reply=t=>add('assistant',t,'Felix · studio guide')
-   const prior=history.current.slice(-6)
+   const prior=history.current.filter(m=>m.index===i).slice(-6)
    add('user',q,'You')
    if(target>=0&&(/^(switch|change|try|select|go|play|take|let.s|show|make)/i.test(q)||q.toLowerCase()===scenes[target].genre)){
-     choose(target);return reply('Cue '+scenes[target].title+'. '+guidance[target])
+     choose(target);return add('assistant','Cue '+scenes[target].title+'. '+guidance[target],'Felix · studio guide',target)
    }
    if(/^(give me a )?(sound tip|studio tip|help me with this scene)/i.test(q))return reply(guidance[i])
    if(/(how|make|create|sound).*\brain\b/i.test(q))return reply('Tilt a tray of dry rice very slowly. That’s our drizzle. Now tap the rim with two fingers for the first heavy drops.')
@@ -81,9 +92,14 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    if(/(how|make|create|sound).*\b(footsteps|walking)\b/i.test(q))return reply('Walk two shoes across a folded towel with your hands. Alternate heel and toe. Leave a long pause right before the door.')
    if(/(how|make|create|sound).*\bwind\b/i.test(q))return reply('Blow gently across an empty bottle. Tilt the neck away as you breathe out, so the gust fades into the distance.')
    if(/^(what did i record|what.*(my cue|my recording)|did you hear)/i.test(q))return reply(mix?'Your take is in all five scenes. I know it’s there, but I can’t hear the recording.':'We’re using the studio knocks. Choose Record your own to replace them.')
+   const take=takes.current[i]
+   const openFollowUp=phase==='ready'&&prior.at(-1)?.label==='Felix · AI'&&/^(why|what happens next|go on|continue|and then|then what)\??$/i.test(q)
+   const story=!openFollowUp&&take.respond(q)
+   if(story)return add('assistant',story,'Felix · story desk')
    if(phase!=='ready')return reply('For an improvised answer, enable AI and ask again. I can give you a sound tip or switch to another genre right now.')
    set('thinking')
-   const system='You are Felix, a playful radio theatre director. Answer the sound artist in one or two concise sentences. Current scene: '+scene.title+'. '+scene.lines.join(' ')+' You cannot hear audio. Stay in the story. Give a specific detail. Example question: Who is the detective? Example answer: Inspector Crumb, a pigeon with a stolen badge.'
+   pending.current={index:i,q,previous:prior.filter(m=>m.role==='assistant').map(m=>m.content)}
+   const system='You are Felix, a playful radio theatre director. Answer the sound artist in one or two concise sentences. Current scene: '+scene.title+'. '+scene.lines.join(' ')+' You cannot hear audio. Answer directly with a concrete detail. '+take.context()
    const context=prior.filter((m,n)=>m.role==='user'?prior[n+1]?.role==='assistant':prior[n-1]?.role==='user')
    worker.current.postMessage({messages:[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]})
    timer.current=setTimeout(()=>stop('The model took too long. Try a shorter question or use a studio tip.'),90000)
@@ -102,20 +118,20 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
  return <section id="felix" aria-label="Talk to Felix">
  <div className="director"><small>Studio 01 / {scene.genre}</small>
  <h2>Talk to Felix</h2>
- <p>{phase==='ready'||phase==='thinking'?'SmolLM2 is running in this tab. Try asking for a different ending.':'Try a studio direction now, or load the AI for open questions. First download about 200 MB from Hugging Face and jsDelivr.'}</p>
+ <p>{phase==='ready'||phase==='thinking'?'SmolLM2 is running in this tab. Ask an open question. Story directions still use the story desk.':'Name a character, then ask what happens next. Load AI for open questions. First download about 200 MB from Hugging Face and jsDelivr.'}</p>
  <button disabled={!!busy} onClick={()=>phase==='off'?enable():stop()}>{phase==='off'?'Enable AI':phase==='loading'?'Cancel download':phase==='thinking'?'Stop reply':'Turn AI off'}</button>
  <p role="status">{progress||note}</p>
  {window.speechSynthesis&&<label><input type="checkbox" checked={voice} onChange={e=>talk(e.target.checked)}/> Read replies aloud</label>}
  <p className="fine">Browser voice services may process speech or text online. For local conversation, type and leave read-aloud off. Felix only sees text.</p></div>
  <div className="chat">
- <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. What sound do you want to try?</p>
- {log.map((m,n)=><p key={n}><b>{m.label}</b>{m.content}</p>)}
- {phase==='thinking'&&<p><b>Felix · AI</b>{draft||'Thinking…'}</p>}</div>
- <div className="ideas">{['Sound tip','How do I make rain?','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
+ <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. Give our lead a name or ask for a sound tip.</p>
+ {log.map((m,n)=><p key={n}><b>{m.label} · {scenes[m.index].genre}</b>{m.content}</p>)}
+ {phase==='thinking'&&<p><b>Felix · AI</b>Thinking…</p>}</div>
+ <div className="ideas">{['Give them a name','What happens next?','Darker ending','Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
  <form onSubmit={e=>{e.preventDefault();ask(input)}}>
  <input aria-label="Question for Felix" placeholder="Ask Felix…" maxLength={240} value={input} onChange={e=>edit(e.target.value)}/>
  <button disabled={!!locked||!input.trim()}>Send</button></form>
  {Recognition&&<button disabled={!!busy||phase==='thinking'} onClick={listening?silence:dictate}>{listening?'Stop listening':'Speak a question'}</button>}
- <button onClick={()=>{silence();if(phase==='thinking')stop();history.current=[];show([]);edit('');notify('')}}>Clear chat</button>
+ <button onClick={()=>{silence();if(phase==='thinking')stop();history.current=[];takes.current=scenes.map((_,n)=>rehearsal(n));show([]);edit('');notify('')}}>Clear chat</button>
  </div></section>
 }

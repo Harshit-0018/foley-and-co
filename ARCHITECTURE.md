@@ -2,13 +2,54 @@
 
 [Demo gallery](README.md#live-demo-and-recordings) · [Studio setup](README.md#start-the-studio) · [Inbound pilot](PHONE.md)
 
-The central object is [`Call`](studio.py). Think of it as one recording desk. It remembers the original sound, keeps the current script and tracks which audio is playing. Each connection gets a separate desk. The local studio and the phone pilot share this code, while the listening room only opens files.
+The central object is [`Call`](studio.py). Think of it as one recording desk. It remembers the original sound, keeps the current script and tracks which audio is playing. Each connection gets a separate desk. The local studio and the phone pilot share this code, while the public listening room runs its own player and conversation logic in the browser.
+
+## How Felix answers in the browser
+
+The player and chat share the selected genre. A sound take stays in the audio player. Felix gets a flag indicating whether a take exists, alongside text and scene information. No chat server is needed.
+
+```mermaid
+flowchart TD
+    Text["Typed question"] --> Ask["Review and send"]
+    Mic["Optional browser dictation"] --> Ask
+    Ask --> Router["Felix in React"]
+    Router -->|Scene or sound request| Guide["Studio guide"]
+    Router -->|Name, next beat or ending| Desk["Story desk"]
+    Router -->|Open question with AI on| Context["Script and recent turns"]
+    Desk <--> Memory["One rehearsal per genre"]
+    Memory --> Context
+    Context --> Worker["SmolLM2 in a browser worker"]
+    Worker --> Review["Check completed sentences"]
+    Review -->|Pass| Chat["Labeled chat reply"]
+    Review -->|Rejected| Rescue["Scene-specific prompt"]
+    Rescue --> Chat
+    Guide --> Chat
+    Guide --> Player["Select a recorded play"]
+    Desk --> Chat
+    Chat --> Voice["Optional read-aloud"]
+```
+
+### Three ways to answer
+
+| Chat label | Example | What supplies the words |
+| --- | --- | --- |
+| Studio guide | “How do I make rain?” | A sound recipe or a player command in [Felix.jsx](frontend/Felix.jsx) |
+| Story desk | “Call him Oliver” followed by “Go on” | [Authored story beats](frontend/story.mjs) that use the chosen name, plot position and ending |
+| AI | “What is inside the judge’s pocket?” | The optional [model worker](demo/felix-worker.js) using the current script, character details and recent dialogue |
+
+The tab holds five independent rehearsals and the latest 12 chat entries. For generation, Felix takes up to six of those entries from the active genre and retains paired questions and replies. Returning to a scene restores its rehearsal even after its old chat lines scroll out. **Clear chat** clears all five rehearsals and the chat. It leaves any recorded knocks alone. Use **Restore original** to clear the take.
+
+### Downloads, privacy and failure handling
+
+GitHub Pages serves the frontend. Choosing **Enable AI** fetches the runtime from jsDelivr and model assets from Hugging Face, about 200 MB on a cold load. Text generation runs on the visitor’s CPU through WebAssembly. Optional dictation and speech synthesis depend on the browser and may use external voice services. The story desk and sound tips work without the model.
+
+The UI waits for a complete candidate before displaying or speaking it. It checks for fragments, repeated phrases, copied questions, duplicate answers and some false claims about hearing audio. A rejected answer becomes a labeled story prompt. These checks cannot guarantee coherence. Switching scenes during inference cancels the old worker. A failed download leaves the guide and story desk available. The live page has no Twilio or AWS dependency.
 
 ## Process boundaries
 
 | Entry point | Owns | Does not require |
 | --- | --- | --- |
-| [Listening room](demo/index.html) | A browser audio player and transcript timestamps in [scenes.js](demo/scenes.js) | Server, model files, account or microphone |
+| [Listening room](demo/index.html) | React, [scene timing](demo/scenes.js), optional recording and chat | Server, model files, account or microphone |
 | [server:app](server.py) | Local UI, studio WebSocket, optional shared model instances and one session per connection | Public hosting, Twilio credentials or database |
 | [phone_app:create_app](phone_app.py) | Separate inbound ASGI application. The default factory registers no phone routes. | Studio UI or browser socket |
 | [phone_preflight.py](phone_preflight.py) | Offline checks with invented identities and synthetic sound | Live calls, provider credentials or public URLs |

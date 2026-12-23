@@ -1,12 +1,31 @@
 # Foley & Co.
 
-**[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No download, sign-in or microphone required.
+**[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
 Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and press it again. Follow the highlighted lines to hear the same three knocks change meaning.
 
-**[Talk to Felix](https://harshit-0018.github.io/foley-and-co/#felix)** in the listening room. Try “Switch to comedy” or “How do I make thunder?” for instant studio directions. Select **Enable AI** for open questions like “Who else could have stolen the eggs?” The optional first download is about 200 MB. The small model runs on your device and can make mistakes. You can ask a follow-up, stop generation or clear the chat.
+**[Talk to Felix](https://harshit-0018.github.io/foley-and-co/#felix)** in the listening room. Try “Switch to comedy” or “How do I make thunder?” for instant studio directions. Select **Enable AI** for open questions like “What is inside the judge’s pocket?” The optional first download is about 200 MB. The small model runs on your device and can make mistakes. You can ask a follow-up, stop generation or clear the chat.
 
 Type for a local conversation. Where supported, **Speak a question** fills the input for review and **Read replies aloud** voices the answer. Your browser may use online voice services. The separate knock recorder keeps your take in the tab. Chat changes the selected scene on request, while the five plays retain their recorded narration.
+
+### Direct a scene in 30 seconds
+
+[Open Felix](https://harshit-0018.github.io/foley-and-co/#felix) and type **Switch to comedy**. These directions work immediately, even with AI turned off.
+
+| Say or type | What happens |
+| --- | --- |
+| Give the mayor a funny name. | Felix names him Mayor Benedict Scramble. |
+| What does he do next? | He bangs a teaspoon like a gavel. Toast falls out of his hat. |
+| Call him Oliver. | You change the character’s name for this rehearsal. |
+| Go on. | Oliver bangs the teaspoon. Switch to fantasy and back to see the name persist. |
+| Make it darker. | The receipt lists two breakfasts. Someone is still chewing in the empty chair. |
+| Less scary. | The hens sentence the mayor to washing up. |
+
+**Story desk** uses authored scenes with your choices. **Studio guide** supplies sound recipes and controls the player. **AI** marks model-generated answers. The browser checks drafts for unfinished or repetitive replies before reading them aloud. **Clear chat** resets all five stories. The audio plays keep their original narration.
+
+[![Felix remembers the mayor’s name in the next line](demo/felix-1280.webp)](https://harshit-0018.github.io/foley-and-co/#felix)
+
+[Mobile conversation](demo/felix-375.webp) · [How Felix answers](ARCHITECTURE.md#how-felix-answers-in-the-browser) · [Test results and real transcripts](STORY_RESULTS.md)
 
 **Want to hear your own sound?** Select **Record your own**, press **Record my knocks**, allow microphone access and tap three times in two seconds. Switch stories and press **Jump to the knocks**. Your sound stays in the tab. Use the down arrow to save a WAV or **Restore original** to clear the take.
 
