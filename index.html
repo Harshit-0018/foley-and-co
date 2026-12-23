@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Foley &amp; Co. · Listening room</title>
-<link rel="stylesheet" href="../studio.css">
+<link rel="stylesheet" href="studio.css">
 <style>
 main{max-width:960px;padding-top:42px}
 h1{font-size:clamp(36px,5vw,66px)}
@@ -46,7 +46,7 @@ a{color:var(--sea);display:inline-block;margin:10px 16px 5px 0}
 <a href="three-knocks.mp3">35-second reel</a><a href="midnight.mp3">Piano with echo</a>
 <a href="felix.mp3">Making rain</a><a href="ai-375.mp3">Red umbrella</a><a href="ai-1280.mp3">Singing key</a>
 </details>
-<footer>Recorded locally with Flite <span>No microphone, model or call required</span></footer>
+<footer><a href="https://github.com/Harshit-0018/foley-and-co">View on GitHub</a> <span>No microphone, model or call required</span></footer>
 </main>
 <script src="scenes.js"></script>
 <script>
@@ -90,7 +90,7 @@ find('#jump').onclick=async()=>{
   try{await audio.play()}catch(error){if(error.name!=='AbortError')find('#notice').textContent=' Press play to continue.'}
 };
 find('#next').onclick=()=>select((current+1)%scenes.length);
-audio.onerror=()=>{find('#notice').textContent=' Extract the entire ZIP before playing.'};
+audio.onerror=()=>{find('#notice').textContent=' Audio unavailable. Reload and try again.'};
 audio.ontimeupdate=audio.onseeked=audio.onended=sync;
 select(0);
 </script>
