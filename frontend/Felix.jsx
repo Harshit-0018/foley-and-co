@@ -10,6 +10,7 @@ const guidance=[
  'Knock on an empty shoebox, then cover it with a towel and try again. Which sounds more like a parcel in orbit?'
 ]
 export default function Felix({i,choose,mix,busy,player,muted,playing}){
+ const [model,pick]=useState('qwen')
  const [phase,set]=useState('off'),[progress,report]=useState(''),[input,edit]=useState('')
  const [log,show]=useState([]),[voice,talk]=useState(false)
  const [listening,listen]=useState(false),[note,notify]=useState('')
@@ -41,8 +42,8 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    line.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))notify('Read-aloud unavailable. Follow the text here.')}
    synth.speak(line)
  }
- function add(role,text,label,index=current.current){
-   const entry={role,content:text,label,index}
+ function add(role,text,label,index=current.current,cued=false){
+   const entry={role,content:text,label,index,cued,engine:label==='Felix · AI'?(model==='light'?'SmolLM2':'Qwen2.5'):null}
    history.current=[...history.current.slice(-11),entry]
    show(history.current)
    if(role==='assistant')say(text)
@@ -54,12 +55,12 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
  function enable(){
    if(location.protocol==='file:'){notify('Open the hosted demo or localhost for AI. Studio tips work offline.');return}
    set('loading');notify('');report('Loading the model…')
-   const fail=()=>stop('AI could not start. Check your connection and memory, or try a studio tip below.')
+   const fail=()=>stop('AI unavailable. Try the smaller model or use the story desk without a download.')
    try{
-     const w=new Worker('felix-worker.js',{type:'module'})
+     const w=new Worker('felix-worker.js?v=2',{type:'module'})
      worker.current=w
-     timer.current=setTimeout(fail,240000)
-     w.onerror=fail
+     timer.current=setTimeout(fail,600000)
+     w.onerror=()=>{if(worker.current===w)fail()}
      w.onmessage=({data:d})=>{
        if(worker.current!==w)return
        if(d.failed)return fail()
@@ -68,11 +69,11 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
        const job=pending.current
        pending.current=null
        if(job&&job.index===current.current){
-         const text=review(d.text||'',job.q,job.previous)
-         add('assistant',text||takes.current[job.index].fallback(),text?'Felix · AI':'Felix · story desk')
+         const text=review(d.text||'',job.q,job.previous,d.lead)
+         add('assistant',text||takes.current[job.index].fallback(),text?'Felix · AI':'Felix · story desk',job.index,!!(text&&d.lead))
        }
      }
-     w.postMessage({load:true})
+     w.postMessage({load:true,model})
    }catch{fail()}
  }
  function ask(raw){
@@ -99,10 +100,10 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    if(phase!=='ready')return reply('For an improvised answer, enable AI and ask again. I can give you a sound tip or switch to another genre right now.')
    set('thinking')
    pending.current={index:i,q,previous:prior.filter(m=>m.role==='assistant').map(m=>m.content)}
-   const system='You are Felix, a playful radio theatre director. Answer the sound artist in one or two concise sentences. Current scene: '+scene.title+'. '+scene.lines.join(' ')+' You cannot hear audio. Answer directly with a concrete detail. '+take.context()
+   const system='You are Felix, a witty radio director speaking to a sound artist. Use one or two short sentences. Build on the last line with a fresh detail. Avoid repeating phrases or explaining the joke. Current scene: '+scene.title+'. '+scene.lines.join(' ')+' You cannot hear audio. Answer directly with a concrete detail. '+take.context()
    const context=prior.filter((m,n)=>m.role==='user'?prior[n+1]?.role==='assistant':prior[n-1]?.role==='user')
-   worker.current.postMessage({messages:[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]})
-   timer.current=setTimeout(()=>stop('The model took too long. Try a shorter question or use a studio tip.'),90000)
+   worker.current.postMessage({genre:scene.genre,messages:[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]})
+   timer.current=setTimeout(()=>stop('The model took too long. Try a shorter question or use a studio tip.'),180000)
  }
  function dictate(){
    silence();player.current.pause();notify('')
@@ -118,14 +119,19 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
  return <section id="felix" aria-label="Talk to Felix">
  <div className="director"><small>Studio 01 / {scene.genre}</small>
  <h2>Talk to Felix</h2>
- <p>{phase==='ready'||phase==='thinking'?'SmolLM2 is running in this tab. Ask an open question. Story directions still use the story desk.':'Name a character, then ask what happens next. Load AI for open questions. First download about 200 MB from Hugging Face and jsDelivr.'}</p>
+ <p>{phase==='ready'||phase==='thinking'?'AI is running in this tab. Ask an open question. Story directions still use the story desk.':'Name a character, then ask what happens next. Load AI for open questions. First use downloads the selected model and runtime from Hugging Face and jsDelivr.'}</p>
+ <label className="model">On-device model
+ <select value={model} disabled={phase!=='off'} onChange={e=>{pick(e.target.value);notify('')}}>
+ <option value="qwen">Qwen2.5 · 0.5B · ~540 MB</option>
+ <option value="light">SmolLM2 · 135M · ~200 MB</option>
+ </select></label>
  <button disabled={!!busy} onClick={()=>phase==='off'?enable():stop()}>{phase==='off'?'Enable AI':phase==='loading'?'Cancel download':phase==='thinking'?'Stop reply':'Turn AI off'}</button>
  <p role="status">{progress||note}</p>
  {window.speechSynthesis&&<label><input type="checkbox" checked={voice} onChange={e=>talk(e.target.checked)}/> Read replies aloud</label>}
  <p className="fine">Browser voice services may process speech or text online. For local conversation, type and leave read-aloud off. Felix only sees text.</p></div>
  <div className="chat">
  <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. Give our lead a name or ask for a sound tip.</p>
- {log.map((m,n)=><p key={n}><b>{m.label} · {scenes[m.index].genre}</b>{m.content}</p>)}
+ {log.map((m,n)=><p key={n}><b>{m.label}{m.engine?' / '+m.engine:''}{m.cued?' + cue':''} · {scenes[m.index].genre}</b>{m.content}</p>)}
  {phase==='thinking'&&<p><b>Felix · AI</b>Thinking…</p>}</div>
  <div className="ideas">{['Give them a name','What happens next?','Darker ending','Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
  <form onSubmit={e=>{e.preventDefault();ask(input)}}>

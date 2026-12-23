@@ -18,7 +18,8 @@ flowchart TD
     Router -->|Open question with AI on| Context["Script and recent turns"]
     Desk <--> Memory["One rehearsal per genre"]
     Memory --> Context
-    Context --> Worker["SmolLM2 in a browser worker"]
+    Context --> Worker["Browser worker"]
+    Choice["Qwen2.5 q8 or SmolLM2 q4"] --> Worker
     Worker --> Review["Check completed sentences"]
     Review -->|Pass| Chat["Labeled chat reply"]
     Review -->|Rejected| Rescue["Scene-specific prompt"]
@@ -41,9 +42,9 @@ The tab holds five independent rehearsals and the latest 12 chat entries. For ge
 
 ### Downloads, privacy and failure handling
 
-GitHub Pages serves the frontend. Choosing **Enable AI** fetches the runtime from jsDelivr and model assets from Hugging Face, about 200 MB on a cold load. Text generation runs on the visitor’s CPU through WebAssembly. Optional dictation and speech synthesis depend on the browser and may use external voice services. The story desk and sound tips work without the model.
+GitHub Pages serves the frontend. Choosing **Enable AI** fetches the runtime from jsDelivr and model assets from Hugging Face, about 540 MB for Qwen2.5 0.5B or 200 MB for SmolLM2 135M on a cold load. Only the chosen model loads. Browser cache quotas may require another download on a later visit. Turning AI off terminates the worker before a switch. Text generation runs on the visitor’s CPU through WebAssembly. Optional dictation and speech synthesis depend on the browser and may use external voice services. The story desk and sound tips work without the model.
 
-The UI waits for a complete candidate before displaying or speaking it. It checks for fragments, repeated phrases, copied questions, duplicate answers and some false claims about hearing audio. A rejected answer becomes a labeled story prompt. These checks cannot guarantee coherence. Switching scenes during inference cancels the old worker. A failed download leaves the guide and story desk available. The live page has no Twilio or AWS dependency.
+Generation blocks repeated three-token sequences for Qwen and two-token sequences for SmolLM2. Continuation requests explicitly ask for a fresh action and sound. For Qwen continuations, the worker focuses on the most recent line and genre. An authored opening phrase ties the new line to a sound in the scene. The model completes that phrase. The pocket question also uses a location-based opening. A question in place of the next beat is rejected. A second check looks for repeated three-word phrases, including common singular and plural variants. The UI waits for a complete candidate before displaying or speaking it. It checks for fragments, repeated phrases, copied questions, duplicate answers and some false claims about hearing audio. A rejected answer becomes a labeled story prompt. These checks cannot guarantee coherence. Switching scenes during inference cancels the old worker. A failed download leaves the guide and story desk available. The live page has no Twilio or AWS dependency.
 
 ## Process boundaries
 

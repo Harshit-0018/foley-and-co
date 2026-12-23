@@ -75,14 +75,24 @@ export function rehearsal(index){
 }
 
 // A small model sometimes echoes the question, role labels or an unfinished line.
-export function review(raw,question,previous=[]){
+export function review(raw,question,previous=[],lead=''){
  const clean=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
  const answer=raw.trim().replace(/^Felix:\s*/i,'')
  const sentences=answer.match(/^.*?[.!?]+["’”']?(?=\s|$)(?:\s+.*?[.!?]+["’”']?(?=\s|$))?/s)
  const line=sentences?.[0]||''
+ if(lead&&clean(lead).startsWith(clean(line)))return null
+ if(/^(what happens next|continue|go on|then what|and then)[?.!]?$/i.test(question)&&line.includes('?'))return null
  if(line.length<10||line.length>320||/\.\.\.|…|\b(?:user|assistant|system):|as an ai|language model|i (?:heard|can hear) your|\b(\w+)(?:\s+\1){2}/i.test(line))return null
  if([question,...previous].some(s=>clean(s)===clean(line)))return null
  const words=clean(line).split(' ')
+ // Match short loops even when the model switches between singular and plural.
+ const stems=words.map(w=>w.length>4?w.replace(/s$/,''):w)
+ const seen=new Set()
+ for(let i=2;i<stems.length;i++){
+   const phrase=stems.slice(i-2,i+1).join(' ')
+   if(seen.has(phrase))return null
+   seen.add(phrase)
+ }
  if(words.length>9&&new Set(words).size<words.length*.55)return null
  return line
 }

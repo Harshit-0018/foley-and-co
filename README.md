@@ -4,7 +4,15 @@
 
 Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and press it again. Follow the highlighted lines to hear the same three knocks change meaning.
 
-**[Talk to Felix](https://harshit-0018.github.io/foley-and-co/#felix)** in the listening room. Try “Switch to comedy” or “How do I make thunder?” for instant studio directions. Select **Enable AI** for open questions like “What is inside the judge’s pocket?” The optional first download is about 200 MB. The small model runs on your device and can make mistakes. You can ask a follow-up, stop generation or clear the chat.
+**[Talk to Felix](https://harshit-0018.github.io/foley-and-co/#felix)** in the listening room. Try “Switch to comedy” or “How do I make thunder?” for instant studio directions. Select **Enable AI** for open questions like “What is inside the judge’s pocket?” Felix runs the selected model on your device. It can make mistakes. You can ask a follow-up, stop generation or clear the chat.
+
+| Choose a mode | First load | Best for |
+| --- | --- | --- |
+| **Qwen2.5 0.5B** (default when you enable AI) | About 540 MB | Open-ended dialogue and follow-up questions |
+| **SmolLM2 135M** | About 200 MB | Smaller downloads and devices with less memory |
+| **Story desk and guide** | No model download | Instant scene direction, sound tips and endings |
+
+Choose a model before enabling AI. To switch, turn AI off, change the selection and enable it again. Both models run in the browser without an API key. No model loads automatically. On a metered connection, stick with the story desk. [Compare actual replies](STORY_RESULTS.md#browser-model-comparison).
 
 Type for a local conversation. Where supported, **Speak a question** fills the input for review and **Read replies aloud** voices the answer. Your browser may use online voice services. The separate knock recorder keeps your take in the tab. Chat changes the selected scene on request, while the five plays retain their recorded narration.
 
@@ -21,7 +29,7 @@ Type for a local conversation. Where supported, **Speak a question** fills the i
 | Make it darker. | The receipt lists two breakfasts. Someone is still chewing in the empty chair. |
 | Less scary. | The hens sentence the mayor to washing up. |
 
-**Story desk** uses authored scenes with your choices. **Studio guide** supplies sound recipes and controls the player. **AI** marks model-generated answers. The browser checks drafts for unfinished or repetitive replies before reading them aloud. **Clear chat** resets all five stories. The audio plays keep their original narration.
+**Story desk** uses authored scenes with your choices. **Studio guide** supplies sound recipes and controls the player. **AI** identifies the model. **+ cue** means Felix started with a supplied opening phrase and the model finished the line. The browser checks drafts for unfinished or repetitive replies before reading them aloud. **Clear chat** resets all five stories. The audio plays keep their original narration.
 
 [![Felix remembers the mayor’s name in the next line](demo/felix-1280.webp)](https://harshit-0018.github.io/foley-and-co/#felix)
 

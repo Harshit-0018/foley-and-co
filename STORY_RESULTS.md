@@ -2,6 +2,32 @@
 
 [Try the live chat](https://harshit-0018.github.io/foley-and-co/#felix) · [Architecture](ARCHITECTURE.md#how-felix-answers-in-the-browser) · [Desktop](demo/felix-1280.webp) · [Mobile](demo/felix-375.webp)
 
+## Browser model comparison
+
+Select **Comedy**, open **Talk to Felix**, clear chat and enable the model. Ask “What is inside the judge’s pocket?” followed by “What happens next?” The same two questions exposed the earlier repeated phrase in the sample below.
+
+The worker supplies “Inside the judge’s pocket is” from the question. For the Qwen follow-up, it supplies a Foley cue derived from the scene and last reply. The model writes the rest. The results below include the openings exactly as shown to the visitor.
+
+### Qwen2.5 0.5B, default option
+
+> Inside the judge’s pocket is the egg.
+
+> With a sharp crack, the egg hatches. Out pops the shell and out comes the delicious treasure!
+
+The supplied continuation ends at “Out pops”. The model supplied “the shell and out comes the delicious treasure!” The exchange stays with the same prop and avoids the previous repeated wording. The payoff is still vague. This is one comparison in the comedy scene, not a general model benchmark.
+
+### SmolLM2 135M, smaller option
+
+> Inside the judge’s pocket is a small, shiny object that catches the eye: a piece of paper with an envelope on it. It reads "The Great Eggs".
+
+> As the man looked up at the newspaper, he saw the name "Eddie" scribbled on the front cover. His eyes widened as he realized the story was real – his first egg was stolen by the great egg heist!
+
+The exact loop disappeared, but this version jumps from an envelope to a newspaper. The smaller option can lose the thread. Both models run on the visitor’s device. Chromium reported that it could not cache the larger model during testing. Future visits may download the weights again.
+
+### Upgrade checks
+
+The local run passed 15 conversation and reply checks, 94 studio unit tests and the existing socket and client checks. Chromium ran the player, model selection, cancellation, blocked download recovery, recording and WAV export at 375 and 1280 px. Both real models ran at desktop width. The checks include the old “pieces of paper” loop, a question echoed back in place of a continuation and rejection of a supplied cue without a complete model contribution.
+
 ## What changed in the mayor scene
 
 In the earlier public run, “Give the mayor a funny name” produced “The Mayor was a bit puzzled by the name.” He never got one. The same request now goes to the story desk, with a name that carries into the next line.
@@ -18,7 +44,7 @@ In the earlier public run, “Give the mayor a funny name” produced “The May
 
 These are authored lines selected by the current scene and conversation state. Clear chat restores the original cast. The five recorded plays keep their existing soundtracks.
 
-## Checks run on December 23, 2026
+## Original story desk checks on December 23, 2026
 
 | Check | Result | Reproduce from the project root |
 | --- | --- | --- |
@@ -28,11 +54,11 @@ These are authored lines selected by the current scene and conversation state. C
 | Offline player | All five tracks passed at both widths | `python gallery_check.py` |
 | Recording and export | Both widths passed with a synthetic mic and WAV export | `python remix_check.py` |
 
-Use Chromium and Playwright as described in the [browser setup](README.md#browser-regression). For chat and remix tests serve `demo/` with `python -m http.server 8989 --bind 127.0.0.1 --directory demo` in another shell. Set `ROOM_URL` to the published site to exercise Pages. Set `CHECK_MODEL=1` to run the desktop model test. It downloads about 200 MB on a cold load.
+Use Chromium and Playwright as described in the [browser setup](README.md#browser-regression). For chat and remix tests serve `demo/` with `python -m http.server 8989 --bind 127.0.0.1 --directory demo` in another shell. Set `ROOM_URL` to the published site to exercise Pages. Set `CHECK_MODEL=1` to run the desktop model test. It downloads about 540 MB on a cold load by default. Use `FELIX_MODEL=light` for the 200 MB option.
 
 The tests exercise browser viewports and simulated voice APIs. Physical phone audio, real speech recognition and live phone calls were outside this run. A passing generation test verifies that a response was produced and labeled. It cannot assess whether a joke lands.
 
-## Open-ended AI sample
+## Earlier SmolLM2 sample before the upgrade
 
 These are the unedited replies from a local Chromium run using the real SmolLM2 worker, after switching to comedy and clearing chat.
 
@@ -46,6 +72,6 @@ These are the unedited replies from a local Chromium run using the real SmolLM2 
 
 In the first trial the model described the judge’s gloves and shirt instead of answering the question. The worker now starts location questions like this with the requested container and lets the model supply the contents. The answer is more direct, though it repeats “piece of paper.” The model can still invent details or miss a cue. For a repeatable walkthrough, follow the story desk example above.
 
-## Public deployment verification
+## Earlier public deployment verification
 
 [Pages build 6a8d2fd](https://github.com/Harshit-0018/foley-and-co/commit/6a8d2fd189fafea9ca29c645fd99415ab17cbad5) served the same player bundle and worker bytes as the tested local build. The published chat passed at 375 and 1280 px. The desktop model produced both answers above again on Pages. Public recording, playback, restoration and WAV download passed at both widths using a simulated microphone. The separate local studio passed its demo at 320, 375 and 1280 px and exported 15.0475-second WAVs at both tested recording widths.

@@ -32,3 +32,20 @@ test('rejects echoes, role leakage, fragments, repeats and false hearing',()=>{
  for(const line of ['What is on the table?', 'User: Open the door.', 'I heard your recording.', 'The room was', 'Very very very old.', 'A door swings open.', 'It goes on…'])
    assert.equal(review(line,'What is on the table?',['A door swings open.']),null,line)
 })
+test('rejects the original pocket repetition even with a change in number',()=>{
+ const old='Inside the judge’s pocket is a small box containing a few pieces of paper and a piece of paper with a photograph of the mayor.'
+ assert.equal(review(old,'What is inside the judge’s pocket?'),null)
+ const good='Inside the judge’s pocket is a photograph of the mayor.'
+ assert.equal(review(good,'What is inside the judge’s pocket?'),good)
+})
+
+test('a continuation must not just ask the question back',()=>{
+ assert.equal(review("Just then, what's next in the story?",'What happens next?'),null)
+ assert.equal(review('The hen rattles the lock.','Go on'),'The hen rattles the lock.')
+})
+
+test('a supplied cue alone cannot be displayed as an AI answer',()=>{
+ const intro='A door creaks. Behind it stands'
+ assert.equal(review(intro+' a guard','Continue',[],intro),null)
+ assert.equal(review(intro+' a guard.','Continue',[],intro),intro+' a guard.')
+})
