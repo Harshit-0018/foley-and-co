@@ -4,15 +4,18 @@
 
 Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and press it again. Follow the highlighted lines to hear the same three knocks change meaning.
 
-**[Talk to Felix](https://harshit-0018.github.io/foley-and-co/#felix)** in the listening room. Try “Switch to comedy” or “How do I make thunder?” for instant studio directions. Select **Enable AI** for open questions like “What is inside the judge’s pocket?” Felix runs the selected model on your device. It can make mistakes. You can ask a follow-up, stop generation or clear the chat.
+**[Talk to Felix immediately](https://harshit-0018.github.io/foley-and-co/#felix)**. Try “What’s hidden inside?”, “Add a bell”, then “Switch to comedy”. The story desk uses local rules and authored dialogue. No model download or account is needed. On browsers with a compatible English model already available, Felix can also use it for open questions. A browser that needs a new model stays on the story desk.
+
+For optional full text generation, expand **Optional AI models**, choose a model and select **Enable AI**. Try “What is inside the judge’s pocket?” You can ask a follow-up, stop generation or clear the chat. AI replies can make mistakes.
 
 | Choose a mode | First load | Best for |
 | --- | --- | --- |
+| **Already installed browser AI** | No new model download | Open questions on supported devices |
 | **Qwen2.5 0.5B** (default when you enable AI) | About 540 MB | Open-ended dialogue and follow-up questions |
 | **SmolLM2 135M** | About 200 MB | Smaller downloads and devices with less memory |
 | **Story desk and guide** | No model download | Instant scene direction, sound tips and endings |
 
-Choose a model before enabling AI. To switch, turn AI off, change the selection and enable it again. Both models run in the browser without an API key. No model loads automatically. On a metered connection, stick with the story desk. [Compare actual replies](STORY_RESULTS.md#browser-model-comparison).
+After the first successful download, Felix saves weights in this browser when storage permits. Look for **Loaded saved weights** on a return visit. Private browsing, a different device, storage eviction or clearing site data may require another download. **Remove saved models** clears this app’s saved model assets. **Clear chat** only resets the rehearsal. To switch, turn AI off, change the selection and enable it again. Both models run in the browser without an API key. No weights download automatically. On a metered connection, stick with the story desk. [Compare actual replies](STORY_RESULTS.md#browser-model-comparison).
 
 Type for a local conversation. Where supported, **Speak a question** fills the input for review and **Read replies aloud** voices the answer. Your browser may use online voice services. The separate knock recorder keeps your take in the tab. Chat changes the selected scene on request, while the five plays retain their recorded narration.
 

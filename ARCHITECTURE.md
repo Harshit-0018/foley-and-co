@@ -15,10 +15,14 @@ flowchart TD
     Ask --> Router["Felix in React"]
     Router -->|Scene or sound request| Guide["Studio guide"]
     Router -->|Name, next beat or ending| Desk["Story desk"]
+    Router -->|No installed model| Instant["Local clue and prop matching"]
+    Instant --> Desk
     Router -->|Open question with AI on| Context["Script and recent turns"]
     Desk <--> Memory["One rehearsal per genre"]
     Memory --> Context
-    Context --> Worker["Browser worker"]
+    Context -->|Already installed| Native["Browser Prompt API"]
+    Native --> Review
+    Context -->|Explicit download choice| Worker["Browser worker"]
     Choice["Qwen2.5 q8 or SmolLM2 q4"] --> Worker
     Worker --> Review["Check completed sentences"]
     Review -->|Pass| Chat["Labeled chat reply"]
@@ -36,9 +40,27 @@ flowchart TD
 | --- | --- | --- |
 | Studio guide | “How do I make rain?” | A sound recipe or a player command in [Felix.jsx](frontend/Felix.jsx) |
 | Story desk | “Call him Oliver” followed by “Go on” | [Authored story beats](frontend/story.mjs) that use the chosen name, plot position and ending |
-| AI | “What is inside the judge’s pocket?” | The optional [model worker](demo/felix-worker.js) using the current script, character details and recent dialogue |
+| AI | “What is inside the judge’s pocket?” | An already available browser model, or the optional [model worker](demo/felix-worker.js) using the current script, character details and recent dialogue |
 
 The tab holds five independent rehearsals and the latest 12 chat entries. For generation, Felix takes up to six of those entries from the active genre and retains paired questions and replies. Returning to a scene restores its rehearsal even after its old chat lines scroll out. **Clear chat** clears all five rehearsals and the chat. It leaves any recorded knocks alone. Use **Restore original** to clear the take.
+
+### Instant start and saved weights
+
+[Instant mode](frontend/instant.mjs) matches words to scene-specific clues and accepts custom props. It also checks the English browser Prompt API. Only the exact availability state `available` allows a local session for an open question. Other states leave the story desk active. The browser model is separate from the optional worker.
+
+```mermaid
+flowchart TD
+  Start["Enable optional model"] --> Lookup["Check IndexedDB by asset URL"]
+  Lookup -->|Hit| Read["Reassemble saved chunks"]
+  Lookup -->|Miss| Fetch["Fetch selected asset"]
+  Fetch --> Save["Store 4 MiB chunks atomically"]
+  Save -->|Storage unavailable| Tab["Use current session only"]
+  Save -->|Saved| Run["Run locally"]
+  Tab --> Run
+  Read --> Run
+```
+
+[Model cache](demo/model-cache.js) stores model files in the site’s browser storage, separate from chat and microphone audio. Returning visitors may still need the runtime from the CDN and time to initialize the model. Storage is per browser profile and origin. Remove saved models deletes the app’s IndexedDB model records. This does not alter a browser-managed AI installation.
 
 ### Downloads, privacy and failure handling
 

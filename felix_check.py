@@ -49,6 +49,7 @@ with sync_playwright() as api:
         ask('What happens next?', 'Mayor Benedict Scramble')
         p.click('text=Clear chat')
         assert not model_requests,model_requests
+        p.click(".optional summary")
         expect(p.locator('.model select')).to_have_value('qwen')
         if width==1280 and os.getenv('CHECK_MODEL'):
             p.locator('.model select').select_option(os.getenv('FELIX_MODEL','qwen'))

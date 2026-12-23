@@ -111,3 +111,6 @@ aside{margin-top:20px;transform:none}
 @media(max-width:720px){#felix{display:block}.chat{margin-top:14px}header{flex-wrap:wrap;gap:6px;height:auto;padding:12px 0}header strong{width:100%;justify-content:start}.talk,.mic{margin-right:auto}}
 .model{display:block;font-size:14px;font-weight:600}
 .model select{display:block;max-width:100%;width:100%;padding:10px 6px;margin:6px 0 10px;background:#fffdf7;color:var(--ink);font:16px DM,sans-serif;border:1px solid #657672}
+#felix .optional{margin:12px 0;padding:12px 0}
+#felix .optional summary{font-size:15px}
+#felix .log{height:258px}

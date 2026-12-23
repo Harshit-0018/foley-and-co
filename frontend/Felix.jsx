@@ -1,3 +1,5 @@
+import {instant,installed,options} from './instant.mjs'
+import {clearModels} from '../demo/model-cache.js'
 import {rehearsal,review} from './story.mjs'
 import {useEffect,useRef,useState} from 'react'
 
@@ -10,6 +12,9 @@ const guidance=[
  'Knock on an empty shoebox, then cover it with a towel and try again. Which sounds more like a parcel in orbit?'
 ]
 export default function Felix({i,choose,mix,busy,player,muted,playing}){
+ const [native,available]=useState(false),[saved,cache]=useState('')
+ const local=useRef(null)
+ useEffect(()=>{installed().then(available);return ()=>local.current?.abort()},[])
  const [model,pick]=useState('qwen')
  const [phase,set]=useState('off'),[progress,report]=useState(''),[input,edit]=useState('')
  const [log,show]=useState([]),[voice,talk]=useState(false)
@@ -42,29 +47,31 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    line.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))notify('Read-aloud unavailable. Follow the text here.')}
    synth.speak(line)
  }
- function add(role,text,label,index=current.current,cued=false){
-   const entry={role,content:text,label,index,cued,engine:label==='Felix · AI'?(model==='light'?'SmolLM2':'Qwen2.5'):null}
+ function add(role,text,label,index=current.current,cued=false,engine=''){
+   const entry={role,content:text,label,index,cued,engine:engine||(label==='Felix · AI'?(model==='light'?'SmolLM2':'Qwen2.5'):null)}
    history.current=[...history.current.slice(-11),entry]
    show(history.current)
    if(role==='assistant')say(text)
  }
  function stop(message=''){
+   local.current?.abort();local.current=null
    clearTimeout(timer.current);worker.current?.terminate();worker.current=null
    pending.current=null;set('off');report('');notify(message)
  }
  function enable(){
    if(location.protocol==='file:'){notify('Open the hosted demo or localhost for AI. Studio tips work offline.');return}
-   set('loading');notify('');report('Loading the model…')
+   set('loading');cache('');notify('');report('Loading the model…')
    const fail=()=>stop('AI unavailable. Try the smaller model or use the story desk without a download.')
    try{
-     const w=new Worker('felix-worker.js?v=2',{type:'module'})
+     const w=new Worker('felix-worker.js?v=3',{type:'module'})
      worker.current=w
      timer.current=setTimeout(fail,600000)
      w.onerror=()=>{if(worker.current===w)fail()}
      w.onmessage=({data:d})=>{
        if(worker.current!==w)return
        if(d.failed)return fail()
-       if(d.mb!=null){report('Downloaded '+d.mb+' MB of model data');return}
+       if(d.cache){cache(d.cache);return}
+       if(d.mb!=null){report('Loaded '+d.mb+' MB of model data');return}
        clearTimeout(timer.current);report('');set('ready');
        const job=pending.current
        pending.current=null
@@ -75,6 +82,27 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
      }
      w.postMessage({load:true,model})
    }catch{fail()}
+ }
+ async function useInstalled(messages,job){
+   const controller=new AbortController()
+   local.current=controller
+   let session
+   const finish=text=>{
+     if(pending.current!==job)return
+     clearTimeout(timer.current)
+     pending.current=null;local.current=null;set('off')
+     if(job.index!==current.current)return
+     const line=review(text,job.q,job.previous)
+     if(line)add('assistant',line,'Felix · AI',job.index,false,'Browser')
+     else add('assistant',instant(job.index,job.q)||takes.current[job.index].fallback(),'Felix · story desk')
+   }
+   timer.current=setTimeout(()=>{controller.abort();finish('')},15000)
+   try{
+     if(!await installed()||controller.signal.aborted)return finish('')
+     session=await globalThis.LanguageModel.create({...options,signal:controller.signal})
+     if(controller.signal.aborted)return
+     finish(await session.prompt(messages.map(x=>x.role+' — '+x.content).join('\n'),{signal:controller.signal}))
+   }catch{finish('')}finally{session?.destroy?.()}
  }
  function ask(raw){
    const q=raw.trim().slice(0,240)
@@ -94,15 +122,21 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    if(/(how|make|create|sound).*\bwind\b/i.test(q))return reply('Blow gently across an empty bottle. Tilt the neck away as you breathe out, so the gust fades into the distance.')
    if(/^(what did i record|what.*(my cue|my recording)|did you hear)/i.test(q))return reply(mix?'Your take is in all five scenes. I know it’s there, but I can’t hear the recording.':'We’re using the studio knocks. Choose Record your own to replace them.')
    const take=takes.current[i]
-   const openFollowUp=phase==='ready'&&prior.at(-1)?.label==='Felix · AI'&&/^(why|what happens next|go on|continue|and then|then what)\??$/i.test(q)
+   const openFollowUp=(phase==='ready'||native)&&prior.at(-1)?.label==='Felix · AI'&&/^(why|what happens next|go on|continue|and then|then what)\??$/i.test(q)
    const story=!openFollowUp&&take.respond(q)
    if(story)return add('assistant',story,'Felix · story desk')
-   if(phase!=='ready')return reply('For an improvised answer, enable AI and ask again. I can give you a sound tip or switch to another genre right now.')
+   if(phase!=='ready'&&(!native||phase==='loading')){
+     const line=instant(i,q,prior.at(-1)?.content)
+     if(line)return add('assistant',line,'Felix · story desk')
+     return reply('I can help with a sound, a hidden clue or a new ending. Try “Add a bell” or open the optional models for free-form questions.')
+   }
    set('thinking')
    pending.current={index:i,q,previous:prior.filter(m=>m.role==='assistant').map(m=>m.content)}
    const system='You are Felix, a witty radio director speaking to a sound artist. Use one or two short sentences. Build on the last line with a fresh detail. Avoid repeating phrases or explaining the joke. Current scene: '+scene.title+'. '+scene.lines.join(' ')+' You cannot hear audio. Answer directly with a concrete detail. '+take.context()
    const context=prior.filter((m,n)=>m.role==='user'?prior[n+1]?.role==='assistant':prior[n-1]?.role==='user')
-   worker.current.postMessage({genre:scene.genre,messages:[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]})
+   const messages=[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]
+   if(phase!=='ready')return useInstalled(messages,pending.current)
+   worker.current.postMessage({genre:scene.genre,messages})
    timer.current=setTimeout(()=>stop('The model took too long. Try a shorter question or use a studio tip.'),180000)
  }
  function dictate(){
@@ -119,21 +153,27 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
  return <section id="felix" aria-label="Talk to Felix">
  <div className="director"><small>Studio 01 / {scene.genre}</small>
  <h2>Talk to Felix</h2>
- <p>{phase==='ready'||phase==='thinking'?'AI is running in this tab. Ask an open question. Story directions still use the story desk.':'Name a character, then ask what happens next. Load AI for open questions. First use downloads the selected model and runtime from Hugging Face and jsDelivr.'}</p>
+ <p>Start with a hidden clue, add a prop or change the ending. The story desk is ready.</p>
+ <small>{native&&phase==='off'?'Browser AI available locally':'Instant story desk'}</small>
+ <details className="optional"><summary>Optional AI models</summary>
+ <p className="fine">For open questions. First use loads weights and runtime from Hugging Face and jsDelivr. Weights are saved here if storage allows.</p>
  <label className="model">On-device model
  <select value={model} disabled={phase!=='off'} onChange={e=>{pick(e.target.value);notify('')}}>
  <option value="qwen">Qwen2.5 · 0.5B · ~540 MB</option>
  <option value="light">SmolLM2 · 135M · ~200 MB</option>
  </select></label>
  <button disabled={!!busy} onClick={()=>phase==='off'?enable():stop()}>{phase==='off'?'Enable AI':phase==='loading'?'Cancel download':phase==='thinking'?'Stop reply':'Turn AI off'}</button>
+ {phase==='off'&&<button onClick={async()=>{try{await clearModels();cache('');notify('Saved model files removed.')}catch{notify('Browser storage unavailable.')}}}>Remove saved models</button>}
+ <p className="fine">{({saved:'Weights saved in this browser.',reused:'Loaded saved weights.',temporary:'Storage unavailable. This session only.'})[saved]}</p>
+ </details>
  <p role="status">{progress||note}</p>
  {window.speechSynthesis&&<label><input type="checkbox" checked={voice} onChange={e=>talk(e.target.checked)}/> Read replies aloud</label>}
  <p className="fine">Browser voice services may process speech or text online. For local conversation, type and leave read-aloud off. Felix only sees text.</p></div>
  <div className="chat">
- <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. Give our lead a name or ask for a sound tip.</p>
+ <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. What should we hide in this scene?</p>
  {log.map((m,n)=><p key={n}><b>{m.label}{m.engine?' / '+m.engine:''}{m.cued?' + cue':''} · {scenes[m.index].genre}</b>{m.content}</p>)}
  {phase==='thinking'&&<p><b>Felix · AI</b>Thinking…</p>}</div>
- <div className="ideas">{['Give them a name','What happens next?','Darker ending','Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
+ <div className="ideas">{['What’s hidden inside?','Give them a name','What happens next?','Darker ending','Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
  <form onSubmit={e=>{e.preventDefault();ask(input)}}>
  <input aria-label="Question for Felix" placeholder="Ask Felix…" maxLength={240} value={input} onChange={e=>edit(e.target.value)}/>
  <button disabled={!!locked||!input.trim()}>Send</button></form>

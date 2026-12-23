@@ -1,3 +1,4 @@
+import {modelCache} from './model-cache.js'
 // Only model assets are fetched. All generation takes place in this worker.
 let writer
 onmessage=async ({data})=>{
@@ -5,6 +6,9 @@ onmessage=async ({data})=>{
     if(data.load){
       const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js')
       env.allowLocalModels=false
+      env.useBrowserCache=false
+      env.useCustomCache=true
+      env.customCache=modelCache(cache=>postMessage({cache}))
       env.backends.onnx.wasm.numThreads=1
       const light=data.model==='light'
       const id=light?'HuggingFaceTB/SmolLM2-135M-Instruct':'onnx-community/Qwen2.5-0.5B-Instruct'
