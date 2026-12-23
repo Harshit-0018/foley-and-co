@@ -135,8 +135,9 @@ function display(msg) {
     'Voice chat needs both local models. Use Direct for studio controls.';
   $('aiStatus').textContent=msg.info.fallback ?
     'AI unavailable or output rejected. Playing the previous version.' :
+    msg.adapted ? 'Studio adaptation · Full scene · Scripted for your cue and prop.' :
     msg.fullStory ? 'Local Qwen · Full scene · Replay keeps this take.' :
-    msg.generated ? 'Local Qwen · AI ending · Replay keeps this take.' :
+    msg.generated ? (msg.genre==='mystery'?'Local Qwen · AI action with a scripted closing line.':'Local Qwen · AI ending · Replay keeps this take.') :
     msg.ai ? 'Scripted take · For a local AI ending, type a detail above and choose Improvise ending.' :
     'Scripted mode · Local model unavailable.';
   if(msg.info.chat){

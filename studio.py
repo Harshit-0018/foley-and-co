@@ -3,6 +3,7 @@ import audioop
 import functools
 import subprocess
 from conversation import Dialogue
+from story_editor import StudioScene, studio_scene
 from director import cue_line, Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
 from sound import profile, transform, trim, measure, reaction, layer_mix
@@ -110,7 +111,8 @@ class Call:
     def snapshot(self):
         d = self.director
         return dict(state=self.state, genre=d.genre, cue=bool(self.cue),
-                    ai=self.writer is not None, generated=bool(self.custom),
+                    ai=self.writer is not None, generated=bool(self.custom) and not isinstance(self.custom,StudioScene),
+                    adapted=isinstance(self.custom,StudioScene),
                     fullStory=isinstance(self.custom,tuple), layers=list(self.layers),
                     persona=self.persona, neural=self.engine is not speak,
                     title=PLAYS[d.genre].title, effect=d.effect, ending=d.ending,
@@ -192,6 +194,8 @@ class Call:
                 if full:
                     signal = reaction(measure(self.cue), lines[1])
                     ending = self.writer.story(d.genre,PLAYS[d.genre].title,signal,note)
+                    if not ending:
+                        ending = studio_scene(d.genre,signal,note)
                 else:
                     ending = self.writer(d.genre,lines,note)
             except (ValueError, RuntimeError, OSError, TypeError, KeyError, IndexError):

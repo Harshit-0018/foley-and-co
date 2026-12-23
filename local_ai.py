@@ -1,4 +1,5 @@
 """Local CPU inference. Only the explicit setup command makes a download."""
+from story_editor import fits, subject
 import hashlib
 import json
 import os
@@ -148,7 +149,7 @@ class Writer:
             fields = ['opening','response','ending']
             schema = dict(type='object', properties={k:{'type':'string'} for k in fields},
                           required=fields, additionalProperties=False)
-            prompt = (f'Write a {genre} story starring: {note or "a stolen clock"}. '
+            prompt = (f'Write a {genre} story starring: {subject(note)}. '
                       f'Sound clue: {signal} '
                       'Write a new three sentence story. Begin with a surprising action. '
                       'A character reacts to the sound. Then reveal a funny secret. '
@@ -172,7 +173,7 @@ class Writer:
                                 continue
                             data['opening'],data['response'] = parts
                         lines = tuple(story_line(data[k]) for k in fields)
-                        if all(lines) and len(set(lines))==3:
+                        if all(lines) and len(set(lines))==3 and fits(lines,note,signal):
                             terms = [set(line.lower().split()) for line in lines]
                             if all(len(x & y) < .65*min(len(x),len(y))
                                    for i,x in enumerate(terms) for y in terms[i+1:]):
@@ -185,21 +186,30 @@ class Writer:
         if not self.lock.acquire(blocking=False):
             return None
         try:
-            prompt = (f'Genre: {genre}. Scene: {lines[0]} {lines[1]}\n'
-                      f'Creative suggestion: {note or "an unexpected discovery"}.\n'
-                      'Write the final sentence now.')
+            settings = {
+                'mystery':'I opened the locked piano at midnight.',
+                'comedy':'The mayor put the hens on trial for stealing eggs.',
+                'fantasy':'The dragon lifted the lid of the teapot.',
+                'western':'The ghost train pulled into town at noon.',
+                'space':'I opened a parcel from the moon.',
+            }
+            place = settings.get(genre,lines[0])
+            prompt = (f'{place} What did {subject(note)} do inside? Use the noun in your answer.'
+                      if genre=='mystery' else
+                      f'{place} {lines[1]} What did {subject(note)} do next? Use the noun in your answer.')
             for attempt in range(2):
                 response = self.model.create_chat_completion(messages=[
-                    {'role':'system','content': 'Finish a family friendly English radio play. '
-                     'Reply only with one surprising sentence of 8 to 18 words in past tense. '
-                     'No labels, quotes, stage directions or commentary.'},
+                    {'role':'system','content': 'Write one sentence of simple English. Show a physical action in past tense. No commentary.'},
                     {'role':'user','content':prompt}],
-                    max_tokens=48,temperature=.65,top_p=.9,stop=['\n'])
+                    seed=43+attempt,max_tokens=35,temperature=.45,stop=['\n'])
                 answer = response['choices'][0]
                 if answer['finish_reason'] != 'stop':
                     continue
                 line = story_line(answer['message']['content'])
-                if line and all(fragment.lower().rstrip('.') not in line.lower() for fragment in lines):
+                if line and fits((line,),note) and all(fragment.lower().rstrip('.') not in line.lower() for fragment in lines):
+                    if genre=='mystery':
+                        # The generated action gets a payoff anchored to this scene.
+                        return line+' I shut the lid. This time the sound came from my pocket.'
                     return line
             return None
         finally:

@@ -6,6 +6,8 @@
 
 ![Foley and Co. studio entrance](demo/cover.webp)
 
+[Inbound pilot and offline checks](PHONE.md) · Live access is disabled by default.
+
 ## What to listen for
 
 | Time | What happens | How it works |
@@ -31,7 +33,7 @@ The two-scene demo works without a microphone, model downloads or an account. **
 
 1. Record a lead cue or choose studio knocks. Try two quick taps, then a pause and a louder third tap. Felix uses timing and relative strength. A three-second hum also works. Continuous background noise can be mistaken for a sustained cue.
 2. Record **+ Ambience** and **+ Accent** separately. Ambience loops quietly and dips behind the lead. The accent plays once. Remove either layer independently. Replacing the lead clears both.
-3. With Qwen enabled, type a prop and choose **Rewrite scene**. Felix asks for a new opening, reaction and ending. **Undo** restores the previous script. Rejected generations leave the current take intact. Listen before exporting as the small model can miss a clue.
+3. With Qwen enabled, type a prop and choose **Rewrite scene**. Felix asks for a new opening, reaction and ending. **Undo** restores the previous script. Felix checks for copied instructions, contradictions in beat count and missing props. When a rewrite fails these checks, a supported prop can receive a labeled **Studio adaptation** using an authored script. Otherwise the previous take stays intact. Mystery endings pair a generated action with a scripted closing beat. Listen before exporting as the small model can miss a clue.
 
 ### Earlier audio experiments
 
@@ -161,7 +163,7 @@ Stop the development server first. With Node 24 installed, run the Python suite 
 python verify.py
 ```
 
-The suite exercises 84 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
+The suite exercises 94 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
 
 ### Browser regression
 
@@ -202,7 +204,7 @@ python voice_stream_check.py
 
 Restart the local studio to load Piper. It falls back to Flite if the voice files are absent. The neural voice test requires all three models. It feeds a synthesized caller through 8 kHz μ-law frames and checks interruption, a generated reply, a spoken comedy direction and cleanup. Recognition is imperfect. One run heard “found of rain” for “sound of rain”.
 
-The gateway test uses an in-process HTTP and WebSocket client, a fictitious origin and a dummy signing token. The isolated `build_gateway` factory expects a session factory such as `lambda: RehearsalStream(Call(voice=narrator, writer=writer), listener)`. It checks request signatures and single-use stream tickets. Its allowance defaults to zero and resets on process restart. It cannot enforce a billing limit. The local studio does not mount this gateway.
+The gateway test uses an in-process HTTP and WebSocket client, a fictitious origin and a dummy signing token. The isolated `build_gateway` factory expects a session factory such as `lambda: RehearsalStream(Call(voice=narrator, writer=writer), listener)`. It checks request signatures and single-use stream tickets. The test factory uses a process-local allowance. The disabled-by-default [inbound pilot](PHONE.md) adds account and number checks, a one-use slot on persistent storage and a 90-second stream deadline. It cannot enforce a billing limit. The local studio does not mount this gateway.
 
 ### Privacy and live integration
 

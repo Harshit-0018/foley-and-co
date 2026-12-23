@@ -8,8 +8,8 @@ from foley import decode
 from studio import Call, WINDOW
 from foley import FRAME, RATE
 
-PROMPT = 'Felix here! Press one to record three knocks. Pound for voice chat.'
-GUIDE = 'Voice chat on. Ask me for a sound, or press two for studio knocks.'
+PROMPT = 'Felix here! Press two for my knocks. One records three seconds. Pound turns voice chat on or off.'
+GUIDE = 'Voice chat on. Ask me how to make rain. Press zero to erase and stop listening.'
 KEYS = 'One records three seconds. Two plays my knocks. Three replays. Star stops. Zero erases.'
 
 
@@ -21,7 +21,7 @@ class RehearsalStream:
         self.window = SpeechWindow()
         self.job = None
         self.call = call or Call()
-        self.call.welcome = PROMPT
+        self.call.welcome = PROMPT if listener else KEYS
         self.playback = None
         self.sequence = 0
 
@@ -50,7 +50,14 @@ class RehearsalStream:
             setattr(draft,key,copy.deepcopy(getattr(self.call,key)))
         if getattr(draft.voice, "__self__", None) is self.call:
             draft.voice = draft.narrate
-        events = await asyncio.to_thread(respond,draft,self.listener,audio)
+        try:
+            events = await asyncio.to_thread(respond,draft,self.listener,audio)
+        except (ValueError, RuntimeError, OSError):
+            # A failed turn must not replace a good cue or mutate the next session.
+            events = await asyncio.to_thread(draft.say, 'I lost that line. Please try again.')
+            self.call.pending, self.call.serial, self.call.state = draft.pending, draft.serial, draft.state
+            self.playback = asyncio.create_task(self.play(events,send))
+            return
         self.call.__dict__.update(draft.__dict__)
         if getattr(self.call.voice, "__self__", None) is draft:
             self.call.voice = self.call.narrate
@@ -129,6 +136,11 @@ class RehearsalStream:
                     self.playback = asyncio.create_task(self.play(events, send))
         finally:
             self.window.reset()
-            await self.abandon()
-            await self.cancel()
-            self.call.close()
+            self.chat = False
+            try:
+                await self.abandon()
+            finally:
+                try:
+                    await self.cancel()
+                finally:
+                    self.call.close()

@@ -1,0 +1,46 @@
+# Inbound phone pilot
+
+**Status — disabled.** This code prepares one inbound test. It has never dialed a number, connected to the public Twilio service or verified a credit balance. Keep it disconnected while spending must stay at zero. Getting credits alone is insufficient to rule out a charge for a number, hosting, caller airtime or other services.
+
+## Run the rehearsal
+
+Use the Python 3.12 and FFmpeg environment described in [the README](README.md). Install the dependencies in `requirements-phase7.txt` and the three model files using the README's optional setup. Once installed, these commands run locally.
+
+```sh
+python verify.py
+python phone_preflight.py
+python phone_preflight.py --models
+```
+
+The first command uses loopback port 8765. The phone checks use a reserved .invalid hostname for signature fixtures. They exercise the in-process ASGI client and a real WebSocket on a temporary loopback port with proxies disabled. They strip provider configuration from child processes, invent signatures and store an empty admission marker in a temporary folder. They do not need a Twilio login. The model run also sends a synthetic voice question to the signed stream and interrupts playback. No audio captures are requested.
+
+## How a future pilot would work
+
+1. The operator verifies credit eligibility, spending restrictions, caller permission and transport costs before provisioning anything. If coverage cannot be confirmed, keep using the rehearsal.
+2. Use a single process with a persistent writable volume and a trusted TLS proxy. The local studio and its WebSocket must remain private. Route only POST `/voice` and the WebSocket upgrade at `/media` to the phone service. Disable request body, query, WebSocket payload and signature logging. Preserve the original paths and signature header. Do not put secrets in a URL.
+3. The ASGI entry point is `phone_app:create_app` in factory mode. A local launch for an already configured environment is `python -m uvicorn phone_app:create_app --factory --host 127.0.0.1 --port 8766 --workers 1 --no-access-log --ws-max-size 8192`. With the default environment it exposes no phone routes. Keep single-worker routing because the matching stream ticket lives in memory.
+4. For a future authorized test only, use the exact public HTTPS origin plus `/voice` as the inbound POST handler. The handler returns either Reject or Connect with a bidirectional Stream, followed by Hangup. On connection, the signed handshake and start frame must bind to the account, call, stream and unused ticket. The ticket expires after 30 seconds.
+5. Press 2 for studio knocks, 5 for comedy, 3 to replay and 1 to record three seconds. Press # to opt into voice chat, ask how to make rain, then interrupt Felix. Press # again to disable chat or 0 to erase the session and disable chat. Star interrupts playback. Phone audio is processed in memory. Twilio transports inbound audio as soon as the stream connects, even while the application is ignoring it.
+6. Confirm the call ended, restore the previous inbound handler, disconnect ingress, unset the mode and stop the worker. Review provider usage separately. Preserve the consumed marker. A failed handshake also consumes the slot. Do not remove it or switch volumes to retry automatically.
+
+## Configuration reference
+
+Keep values outside the repository and supply them privately through the environment. The tests never require real values.
+
+| Variable | Meaning |
+| --- | --- |
+| FOLEY_PHONE_MODE | Leave unset. Only `one-inbound-test` enables the factory. |
+| FOLEY_PUBLIC_ORIGIN | Fixed HTTPS hostname without a path, slash or port |
+| TWILIO_ACCOUNT_SID | Expected account identifier |
+| TWILIO_AUTH_TOKEN | Primary validation token, kept private |
+| FOLEY_ALLOWED_CALLER | One expected calling number in international format |
+| FOLEY_PHONE_NUMBER | One expected destination in international format |
+| FOLEY_SLOT_FILE | Absolute path to an initially absent file inside a private persistent directory |
+
+The service admits one matching webhook by exclusive file creation. The caller check filters traffic, it does not authenticate a person. After startup the idle timeout is 15 seconds, extended to 35 seconds while generating speech. The 90-second WebSocket deadline starts after the upgrade. It is not a carrier billing cap. The admission marker requires durable storage. Replacing a container with an empty volume removes its protection. A proxy must allow the connection to stay open long enough for the pilot.
+
+## What remains unverified
+
+Real TLS termination, carrier signatures and audio timing, speech in a noisy room, handset echo, billed duration and teardown all need a supervised live test. If the callback is rejected, check the exact URL, signature forwarding and primary token privately. Never turn signature checks off. If a call drops during speech generation, check CPU contention and the idle deadline before trying another call.
+
+[Twilio Media Streams events](https://www.twilio.com/docs/voice/media-streams/websocket-messages) · [Stream TwiML](https://www.twilio.com/docs/voice/twiml/stream) · [Webhook validation](https://www.twilio.com/docs/usage/security)
