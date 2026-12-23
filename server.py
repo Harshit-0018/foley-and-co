@@ -6,7 +6,7 @@ from local_ai import Writer, PATH
 import subprocess
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import HTTPException, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from studio import Call, speak
 from neural_voice import Narrator, PATH as VOICE
@@ -101,3 +101,10 @@ async def rehearse(ws: WebSocket):
         await ws.close(code=1011, reason='Check local FFmpeg and Flite')
     finally:
         call.close()
+
+
+@app.get('/type/{name}')
+def studio_asset(name: str):
+    if name not in {'fraunces.woff2', 'dm-sans.woff2', 'caveat.woff2', 'grain.png'}:
+        raise HTTPException(404)
+    return FileResponse(ROOT / 'demo' / name)

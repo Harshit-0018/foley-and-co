@@ -235,3 +235,4 @@ recordings/
 *.onnx
 *.onnx.json
 vosk-model-*/
+frontend/node_modules/

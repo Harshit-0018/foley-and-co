@@ -4,6 +4,10 @@
 
 Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and press it again. Follow the highlighted lines to hear the same three knocks change meaning.
 
+**Want to hear your own sound?** Select **Record your own**, press **Record my knocks**, allow microphone access and tap three times in two seconds. Switch stories and press **Jump to the knocks**. Your sound stays in the tab. Use the down arrow to save a WAV or **Restore original** to clear the take.
+
+[![Play the illustrated listening room](demo/listening-room.webp)](https://harshit-0018.github.io/foley-and-co/)
+
 **Make a sound. Change the story.** You're the sound artist in Felix's radio theatre. Three knocks become the secret signal from a locked piano. Keep the recording, change the genre and the same knocks become the verdict of a jury of hens.
 
 [Listen to the 35-second demo](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/three-knocks.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip) · [Local setup](#start-the-studio) · [Mobile view](demo/mobile.webp)
@@ -29,7 +33,7 @@ Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and pr
 | Talk to Felix | [Enable local speech](#set-up-conversational-voice) and choose **Talk to Felix** | Local Qwen and Vosk models, a microphone and preferably headphones |
 | Inspect the phone integration | [Run the offline phone checks](PHONE.md#run-the-rehearsal) | A simulated caller. Public phone access is disabled. |
 
-GitHub Pages hosts the listening room with five recorded scenes, synchronized transcripts and five extra clips. The full studio runs locally for recording, remixing and AI conversations. There is no public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
+GitHub Pages hosts the listening room with five illustrated scenes, synchronized scripts, optional in-browser recording and five extra clips. Felix’s dialogue here is prerecorded. [Frontend build, credits and testing](frontend/README.md). The full studio runs locally for recording, remixing and AI conversations. There is no public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
 
 ### Same recording, five roles
 

@@ -4,94 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Foley &amp; Co. · Listening room</title>
-<link rel="stylesheet" href="../studio.css">
-<style>
-main{max-width:960px;padding-top:42px}
-h1{font-size:clamp(36px,5vw,66px)}
-em{color:var(--sea)}
-nav{display:flex;gap:8px;flex-wrap:wrap;margin:25px 0}
-nav button{text-transform:capitalize;background:#fffdf7}
-section.deck{padding:clamp(17px,3vw,32px)}
-.deck .label{color:#ffc077}
-.deck h2{font:normal clamp(27px,4vw,43px) Georgia,serif;margin:12px 0 20px}
-audio{width:100%;display:block;margin:0 0 18px}
-#jump{background:#ffbe75;color:#172d28;border-color:#ffbe75}
-ol{padding:0;list-style:none;margin:18px 0}
-li{display:grid;grid-template-columns:105px 1fr;gap:10px;padding:14px 16px;border-radius:10px;font:21px/1.35 Georgia,serif}
-li.active{background:#ffe4ae}
-li span{align-self:center;text-transform:uppercase}
-details{border-top:1px solid var(--fine);padding:16px 0}
-summary{font-size:16px}
-a{color:var(--sea);display:inline-block;margin:10px 16px 5px 0}
-@media(max-width:600px){main{padding-top:22px}li{grid-template-columns:1fr;gap:4px;font-size:18px;padding:10px}nav button{font-size:13px;padding:10px}}
-</style>
+<meta name="description" content="Three knocks, five radio plays. Record your own sound and let Felix take it from a locked piano to the moon.">
+<link rel="stylesheet" href="room.css">
+<script defer src="scenes.js"></script>
+<script defer src="room.js"></script>
 </head>
-<body>
-<header><div class="brand"><i aria-hidden="true">◉</i> Foley &amp; Co.</div><span class="tag">Listening room</span></header>
-<main>
-<div class="label">STUDIO 01 &nbsp; / &nbsp; RECORDED SCENES</div>
-<h1>Three knocks. <em>Five stories.</em></h1>
-<p>Pick a genre, then press play. Jump to the knocks to hear how Felix gives the same sound a different meaning.</p>
-<nav aria-label="Choose a genre"></nav>
-<section class="deck">
-<div class="label" id="number"></div>
-<h2 id="name" aria-live="polite"></h2>
-<audio id="player" aria-labelledby="name" controls preload="metadata"></audio>
-<button id="jump">Jump to the knocks</button>
-<button id="next">Next story →</button>
-<output id="notice"></output>
-</section>
-<ol aria-label="Transcript"></ol>
-<details><summary>More recordings from the studio</summary>
-<a href="three-knocks.mp3">35-second reel</a><a href="midnight.mp3">Piano with echo</a>
-<a href="felix.mp3">Making rain</a><a href="ai-375.mp3">Red umbrella</a><a href="ai-1280.mp3">Singing key</a>
-</details>
-<footer>Recorded locally with Flite <span>No microphone, model or call required</span></footer>
-</main>
-<script src="scenes.js"></script>
-<script>
-const find=selector=>document.querySelector(selector);
-const audio=find('audio'), nav=find('nav'), list=find('ol');
-let current=0;
-function sync(){
-  const times=scenes[current].times;
-  Array.from(list.children).forEach((row,i)=>{
-    row.classList.toggle('active',!audio.ended && audio.currentTime>=times[i] && audio.currentTime<(times[i+1]??Infinity));
-  });
-}
-function select(index){
-  current=index;
-  audio.pause();
-  const scene=scenes[index];
-  find('#notice').textContent='';
-  find('#number').textContent='SCENE 0'+(index+1)+' / 05';
-  find('#name').textContent=scene.title;
-  audio.src=scene.genre+'.mp3';
-  Array.from(nav.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
-  const [opening,response,reveal]=scene.lines;
-  list.replaceChildren();
-  [opening,'Three studio knocks',response,reveal].forEach((line,i)=>{
-    const row=document.createElement('li'), tag=document.createElement('span');
-    tag.className='label';
-    tag.textContent=['Opening','Cue','Reaction','Reveal'][i];
-    row.append(tag,document.createTextNode(line));
-    list.append(row);
-  });
-  sync();
-}
-scenes.forEach(({genre},i)=>{
-  const b=document.createElement('button');
-  b.textContent=genre;
-  b.onclick=()=>select(i);
-  nav.append(b);
-});
-find('#jump').onclick=async()=>{
-  audio.currentTime=scenes[current].times[1];
-  try{await audio.play()}catch(error){if(error.name!=='AbortError')find('#notice').textContent=' Press play to continue.'}
-};
-find('#next').onclick=()=>select((current+1)%scenes.length);
-audio.onerror=()=>{find('#notice').textContent=' Extract the entire ZIP before playing.'};
-audio.ontimeupdate=audio.onseeked=audio.onended=sync;
-select(0);
-</script>
-</body></html>
+<body><div id="root"></div><noscript>Enable JavaScript to mix scenes or <a href="three-knocks.mp3">listen to the reel</a>.</noscript></body></html>
