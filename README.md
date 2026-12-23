@@ -1,5 +1,9 @@
 # Foley & Co.
 
+**[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No download, sign-in or microphone required.
+
+Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and press it again. Follow the highlighted lines to hear the same three knocks change meaning.
+
 **Make a sound. Change the story.** You're the sound artist in Felix's radio theatre. Three knocks become the secret signal from a locked piano. Keep the recording, change the genre and the same knocks become the verdict of a jury of hens.
 
 [Listen to the 35-second demo](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/three-knocks.mp3) · [Download the studio](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip) · [Local setup](#start-the-studio) · [Mobile view](demo/mobile.webp)
@@ -10,7 +14,7 @@
 
 ![Foley and Co. studio entrance](demo/cover.webp)
 
-[Inbound pilot and offline checks](PHONE.md) · Live access is disabled by default.
+[Inbound pilot and offline checks](PHONE.md) · Live phone access is disabled by default.
 
 ## Live demo and recordings
 
@@ -18,13 +22,14 @@
 
 | What you want to do | Where to start | What you need |
 | --- | --- | --- |
+| Try it online | [Open the interactive listening room](https://harshit-0018.github.io/foley-and-co/) | A browser with sound enabled |
 | Listen right now | Pick any of the ten MP3s below | A browser or music player |
-| Compare five stories side by side | [Download the ZIP](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip), extract it and open [demo/index.html](demo/index.html) from the extracted folder | A browser. No server or microphone. The GitHub file page shows the source. |
+| Compare five stories offline | [Download the ZIP](https://github.com/Harshit-0018/foley-and-co/archive/refs/heads/main.zip), extract it and open [demo/index.html](demo/index.html) from the extracted folder | A browser. No server or microphone. The GitHub file page shows the source. |
 | Direct a scene live | [Start the studio](#start-the-studio), open [127.0.0.1:8765](http://127.0.0.1:8765/) and choose **Play the demo** | Python 3.12 and FFmpeg with Flite |
 | Talk to Felix | [Enable local speech](#set-up-conversational-voice) and choose **Talk to Felix** | Local Qwen and Vosk models, a microphone and preferably headphones |
 | Inspect the phone integration | [Run the offline phone checks](PHONE.md#run-the-rehearsal) | A simulated caller. Public phone access is disabled. |
 
-The live studio runs on your computer. The listening room plays recordings with synchronized text. There is no hosted studio or public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
+GitHub Pages hosts the listening room with five recorded scenes, synchronized transcripts and five extra clips. The full studio runs locally for recording, remixing and AI conversations. There is no public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
 
 ### Same recording, five roles
 
