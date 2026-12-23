@@ -4,6 +4,10 @@
 
 Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and press it again. Follow the highlighted lines to hear the same three knocks change meaning.
 
+**[Talk to Felix](https://harshit-0018.github.io/foley-and-co/#felix)** in the listening room. Try “Switch to comedy” or “How do I make thunder?” for instant studio directions. Select **Enable AI** for open questions like “Who else could have stolen the eggs?” The optional first download is about 200 MB. The small model runs on your device and can make mistakes. You can ask a follow-up, stop generation or clear the chat.
+
+Type for a local conversation. Where supported, **Speak a question** fills the input for review and **Read replies aloud** voices the answer. Your browser may use online voice services. The separate knock recorder keeps your take in the tab. Chat changes the selected scene on request, while the five plays retain their recorded narration.
+
 **Want to hear your own sound?** Select **Record your own**, press **Record my knocks**, allow microphone access and tap three times in two seconds. Switch stories and press **Jump to the knocks**. Your sound stays in the tab. Use the down arrow to save a WAV or **Restore original** to clear the take.
 
 [![Play the illustrated listening room](demo/listening-room.webp)](https://harshit-0018.github.io/foley-and-co/)
@@ -33,7 +37,7 @@ Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and pr
 | Talk to Felix | [Enable local speech](#set-up-conversational-voice) and choose **Talk to Felix** | Local Qwen and Vosk models, a microphone and preferably headphones |
 | Inspect the phone integration | [Run the offline phone checks](PHONE.md#run-the-rehearsal) | A simulated caller. Public phone access is disabled. |
 
-GitHub Pages hosts the listening room with five illustrated scenes, synchronized scripts, optional in-browser recording and five extra clips. Felix’s dialogue here is prerecorded. [Frontend build, credits and testing](frontend/README.md). The full studio runs locally for recording, remixing and AI conversations. There is no public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
+GitHub Pages hosts the listening room with five illustrated scenes, synchronized scripts, optional in-browser recording and five extra clips. Scene narration is prerecorded. The chat labels built-in guidance and generated replies separately. [Frontend build, credits and testing](frontend/README.md). The full studio runs locally for recording, remixing and AI conversations. There is no public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
 
 ### Same recording, five roles
 

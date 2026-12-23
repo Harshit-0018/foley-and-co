@@ -1,6 +1,6 @@
 # The listening room
 
-Run `npm ci` and `npm run build` here with Node 22. Commit the generated demo/room.js with source changes. No browser CDN or API key is needed. If the MP3s change, run python peaks.py before building to regenerate waveform data. Keep scenes.js ahead of room.js in the page.
+Run `npm ci` and `npm run build` here with Node 22. Commit the generated demo/room.js with source changes. The player and studio tips need no CDN or API key. If the MP3s change, run python peaks.py before building to regenerate waveform data. Keep scenes.js ahead of room.js in the page.
 
 From the repository root run `python -m http.server 8989 --bind 127.0.0.1 --directory demo`. In a second shell run `python remix_check.py` with Playwright Chromium installed. Run `python gallery_check.py` separately for the offline tracks. Publish the contents of demo/ at the Pages root, keeping the MP3s beside index.html.
 
@@ -13,3 +13,11 @@ After permission, MediaRecorder captures two seconds. The browser stops the mic,
 The five sleeve illustrations are original SVG in Sleeve.jsx. React Bits [ClickSpark](https://github.com/DavidHDev/react-bits/tree/main/src/content/Animations/ClickSpark) is installed as source and used on the play button. The [Unsloth Studio frontend](https://github.com/unslothai/unsloth/tree/main/studio/frontend) inspired keyboard hints and motion preferences. These controls are independently implemented. No Unsloth code, weights or training runtime are bundled.
 
 Fraunces, DM Sans and Caveat are served locally. See [notices](../demo/NOTICE.txt) for fonts, React and React Bits including its Commons Clause.
+
+## Felix in the listening room
+
+Include demo/felix-worker.js with the deployed files. The React panel handles genre changes, cue status and sound recipes locally. Choosing Enable AI starts a module worker. It loads [Transformers.js 3.7.6](https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/dist/transformers.min.js) and ONNX Runtime Web from jsDelivr, plus [SmolLM2-135M-Instruct](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) q4 from Hugging Face. The model file is about 182 MB. Allow additional memory for inference. The browser may cache assets.
+
+The worker streams a short answer from the current script and up to three recent exchanges. Cancel or turn off terminates it. Clear chat drops the conversation. Voice features are optional browser services and may involve remote processing. The chat receives no microphone samples. It does not make telephone calls or rewrite the recorded narration.
+
+With the static server running, use `python felix_check.py` for simulated dictation, speech output, scene switching and blocked-worker recovery. Set CHECK_MODEL=1 to download the model and exercise two real turns in Chromium.

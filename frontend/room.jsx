@@ -1,3 +1,4 @@
+import Felix from "./Felix"
 import {useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import ClickSpark from './ClickSpark'
@@ -44,7 +45,7 @@ function Room(){
    finally{status('')}
  }
  return <>
- <header><strong><b>◉</b> Foley &amp; Co.</strong><a className="mic" href="#record">Record your own</a>
+ <header><strong><b>◉</b> Foley &amp; Co.</strong><a className="talk" href="#felix">Talk to Felix</a><a className="mic" href="#record">Record your own</a>
  <button onClick={()=>dialog.current.showModal()}>Shortcuts <kbd>?</kbd></button>
  <a href="https://github.com/Harshit-0018/foley-and-co">GitHub</a></header>
  <main>
@@ -81,10 +82,11 @@ function Room(){
  {mix&&<button disabled={!!busy} onClick={()=>{choose(i);setMix(null)}}>Restore original</button>}
  <p>Audio stays in this tab. No upload.</p></aside></section>
  <output role="status">{error||busy}</output>
+ <Felix i={i} choose={choose} mix={mix} player={player} busy={busy} muted={muted} playing={playing}/>
  <details><summary>More recordings from the studio</summary>
  <a href="three-knocks.mp3">35-second reel</a><a href="midnight.mp3">Piano with echo</a>
  <a href="felix.mp3">Making rain</a><a href="ai-375.mp3">Red umbrella</a><a href="ai-1280.mp3">Singing key</a></details>
- <footer>Recorded locally with Flite · Pre-recorded dialogue <a href="NOTICE.txt">Credits &amp; licenses</a></footer>
+ <footer>Recorded locally with Flite · Pre-recorded plays <a href="NOTICE.txt">Credits &amp; licenses</a></footer>
  </main>
  <dialog ref={dialog}><h2>Keyboard shortcuts</h2><p>Space　 Play / pause</p><p>← →　 Change story</p><p>K　 Jump to knocks</p><p>M　 Mute / unmute</p><button onClick={()=>dialog.current.close()}>Close</button></dialog>
  </>

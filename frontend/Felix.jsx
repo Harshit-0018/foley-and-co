@@ -1,0 +1,121 @@
+import {useEffect,useRef,useState} from 'react'
+
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
+const guidance=[
+ 'Tap the underside of a wooden table. Leave a breath before the last knock, as if someone inside is waiting for an answer.',
+ 'Use a spoon against an empty egg carton. Give the last tap a little extra weight. That’s the judge’s gavel.',
+ 'Tap a teacup lightly with a teaspoon. Stop the ringing with your finger. Our knight just shut his visor.',
+ 'Tap a cardboard tube with two fingers. Speed up the rhythm until you can almost see the train pulling in.',
+ 'Knock on an empty shoebox, then cover it with a towel and try again. Which sounds more like a parcel in orbit?'
+]
+export default function Felix({i,choose,mix,busy,player,muted,playing}){
+ const [phase,set]=useState('off'),[progress,report]=useState(''),[input,edit]=useState('')
+ const [log,show]=useState([]),[draft,stream]=useState(''),[voice,talk]=useState(false)
+ const [listening,listen]=useState(false),[note,notify]=useState('')
+ const worker=useRef(),timer=useRef(),mic=useRef(),history=useRef([]),box=useRef(),audible=useRef(false)
+ const locked=busy||listening||phase==='thinking'
+ const scene=scenes[i]
+ useEffect(()=>{if(location.hash==='#felix')document.getElementById('felix').scrollIntoView()},[])
+ audible.current=voice&&!muted&&!playing&&!busy&&!listening
+ function silence(){
+   if(mic.current){mic.current.abort();mic.current=null;listen(false)}
+   window.speechSynthesis?.cancel()
+ }
+ useEffect(()=>{if(playing||busy||muted||!voice)silence()},[playing,busy,muted,voice])
+ useEffect(()=>()=>{silence();clearTimeout(timer.current);worker.current?.terminate()},[])
+ useEffect(()=>{box.current.scrollTop=box.current.scrollHeight},[log,draft])
+ function say(text){
+   if(!audible.current||!window.speechSynthesis)return
+   const synth=window.speechSynthesis
+   synth.cancel()
+   const line=new SpeechSynthesisUtterance(text)
+   line.lang='en-US'
+   line.voice=synth.getVoices().find(v=>v.localService&&v.lang.startsWith('en'))||null
+   line.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))notify('Read-aloud unavailable. Follow the text here.')}
+   synth.speak(line)
+ }
+ function add(role,text,label){
+   const entry={role,content:text,label}
+   history.current=[...history.current.slice(-11),entry]
+   show(history.current)
+   if(role==='assistant')say(text)
+ }
+ function stop(message=''){
+   clearTimeout(timer.current);worker.current?.terminate();worker.current=null
+   set('off');stream('');report('');notify(message)
+ }
+ function enable(){
+   if(location.protocol==='file:'){notify('Open the hosted demo or localhost for AI. Studio tips work offline.');return}
+   set('loading');notify('');report('Loading the model…')
+   const fail=()=>stop('AI could not start. Check your connection and memory, or try a studio tip below.')
+   try{
+     const w=new Worker('felix-worker.js',{type:'module'})
+     worker.current=w
+     timer.current=setTimeout(fail,240000)
+     w.onerror=fail
+     w.onmessage=({data:d})=>{
+       if(worker.current!==w)return
+       if(d.failed)return fail()
+       if(d.mb!=null){report('Downloaded '+d.mb+' MB of model data');return}
+       if(d.part!=null){stream(s=>s+d.part);return}
+       clearTimeout(timer.current);report('');set('ready');stream('')
+       if(d.text)add('assistant',d.text,'Felix · AI')
+     }
+     w.postMessage({load:true})
+   }catch{fail()}
+ }
+ function ask(raw){
+   const q=raw.trim().slice(0,240)
+   if(!q||locked)return
+   silence();player.current.pause();edit('');notify('')
+   const target=scenes.findIndex(s=>new RegExp('\\b'+s.genre+'\\b','i').test(q))
+   const reply=t=>add('assistant',t,'Felix · studio guide')
+   const prior=history.current.slice(-6)
+   add('user',q,'You')
+   if(target>=0&&(/^(switch|change|try|select|go|play|take|let.s|show|make)/i.test(q)||q.toLowerCase()===scenes[target].genre)){
+     choose(target);return reply('Cue '+scenes[target].title+'. '+guidance[target])
+   }
+   if(/^(give me a )?(sound tip|studio tip|help me with this scene)/i.test(q))return reply(guidance[i])
+   if(/(how|make|create|sound).*\brain\b/i.test(q))return reply('Tilt a tray of dry rice very slowly. That’s our drizzle. Now tap the rim with two fingers for the first heavy drops.')
+   if(/(how|make|create|sound).*\bthunder\b/i.test(q))return reply('Hold a baking sheet by its edges and gently flex it. Start with a long rumble, then let it settle before the next knock.')
+   if(/(how|make|create|sound).*\b(footsteps|walking)\b/i.test(q))return reply('Walk two shoes across a folded towel with your hands. Alternate heel and toe. Leave a long pause right before the door.')
+   if(/(how|make|create|sound).*\bwind\b/i.test(q))return reply('Blow gently across an empty bottle. Tilt the neck away as you breathe out, so the gust fades into the distance.')
+   if(/^(what did i record|what.*(my cue|my recording)|did you hear)/i.test(q))return reply(mix?'Your take is in all five scenes. I know it’s there, but I can’t hear the recording.':'We’re using the studio knocks. Choose Record your own to replace them.')
+   if(phase!=='ready')return reply('For an improvised answer, enable AI and ask again. I can give you a sound tip or switch to another genre right now.')
+   set('thinking')
+   const system='You are Felix, a playful radio theatre director. Answer the sound artist in one or two concise sentences. Current scene: '+scene.title+'. '+scene.lines.join(' ')+' You cannot hear audio. Stay in the story. Give a specific detail. Example question: Who is the detective? Example answer: Inspector Crumb, a pigeon with a stolen badge.'
+   const context=prior.filter((m,n)=>m.role==='user'?prior[n+1]?.role==='assistant':prior[n-1]?.role==='user')
+   worker.current.postMessage({messages:[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]})
+   timer.current=setTimeout(()=>stop('The model took too long. Try a shorter question or use a studio tip.'),90000)
+ }
+ function dictate(){
+   silence();player.current.pause();notify('')
+   try{
+     const r=new Recognition()
+     mic.current=r;r.lang='en-US';r.maxAlternatives=1
+     r.onresult=e=>{if(mic.current!==r)return;mic.current=null;listen(false);edit(e.results[0][0].transcript.slice(0,240));notify('Check the transcript, then press Send.')}
+     r.onerror=()=>{if(mic.current===r)notify('Couldn’t hear you. Check microphone permission or type instead.')}
+     r.onend=()=>{if(mic.current===r){mic.current=null;listen(false)}}
+     listen(true);r.start()
+   }catch{silence();notify('Voice input unavailable. Type your question instead.')}
+ }
+ return <section id="felix" aria-label="Talk to Felix">
+ <div className="director"><small>Studio 01 / {scene.genre}</small>
+ <h2>Talk to Felix</h2>
+ <p>{phase==='ready'||phase==='thinking'?'SmolLM2 is running in this tab. Try asking for a different ending.':'Try a studio direction now, or load the AI for open questions. First download about 200 MB from Hugging Face and jsDelivr.'}</p>
+ <button disabled={!!busy} onClick={()=>phase==='off'?enable():stop()}>{phase==='off'?'Enable AI':phase==='loading'?'Cancel download':phase==='thinking'?'Stop reply':'Turn AI off'}</button>
+ <p role="status">{progress||note}</p>
+ {window.speechSynthesis&&<label><input type="checkbox" checked={voice} onChange={e=>talk(e.target.checked)}/> Read replies aloud</label>}
+ <p className="fine">Browser voice services may process speech or text online. For local conversation, type and leave read-aloud off. Felix only sees text.</p></div>
+ <div className="chat">
+ <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. What sound do you want to try?</p>
+ {log.map((m,n)=><p key={n}><b>{m.label}</b>{m.content}</p>)}
+ {phase==='thinking'&&<p><b>Felix · AI</b>{draft||'Thinking…'}</p>}</div>
+ <div className="ideas">{['Sound tip','How do I make rain?','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
+ <form onSubmit={e=>{e.preventDefault();ask(input)}}>
+ <input aria-label="Question for Felix" placeholder="Ask Felix…" maxLength={240} value={input} onChange={e=>edit(e.target.value)}/>
+ <button disabled={!!locked||!input.trim()}>Send</button></form>
+ {Recognition&&<button disabled={!!busy||phase==='thinking'} onClick={listening?silence:dictate}>{listening?'Stop listening':'Speak a question'}</button>}
+ <button onClick={()=>{silence();if(phase==='thinking')stop();history.current=[];show([]);edit('');notify('')}}>Clear chat</button>
+ </div></section>
+}

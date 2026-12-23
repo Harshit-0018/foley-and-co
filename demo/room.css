@@ -92,3 +92,20 @@ aside{margin-top:20px;transform:none}
 }
 @media(prefers-reduced-motion:reduce){.disc{animation:none}}
 @media(max-width:720px){.mic{display:block}header button{display:none}}
+.talk{color:var(--red);font-weight:800}
+#felix{display:grid;grid-template-columns:36% 60%;gap:4%;padding:30px 0;border-top:1px solid;scroll-margin-top:12px}
+#felix h2{margin:10px 0 16px}
+#felix p{font-size:16px;overflow-wrap:anywhere}
+#felix button{padding:9px 12px;border:1px solid;margin:4px 6px 4px 0;font-size:14px}
+#felix .director button,#felix form button{color:white;background:var(--ink);border:0}
+#felix button:disabled{opacity:.6;cursor:default}
+#felix .fine,#felix [role=status]{font-size:14px;margin:10px 0}
+#felix [role=status]{color:var(--red)}
+.chat{min-width:0}
+.log{background:#efe9d9;height:235px;padding:18px;overflow:auto}
+.log b{display:block;font:600 13px monospace;color:var(--red);margin-bottom:4px}
+.ideas{margin:9px 0}
+#felix form{display:flex;gap:6px;margin:6px 0}
+#felix form input{flex:1;min-width:0;background:#fffdf7;border:1px solid #657672;font:inherit;padding:12px}
+#felix form button{margin:0}
+@media(max-width:720px){#felix{display:block}.chat{margin-top:14px}header{flex-wrap:wrap;gap:6px;height:auto;padding:12px 0}header strong{width:100%;justify-content:start}.talk,.mic{margin-right:auto}}
