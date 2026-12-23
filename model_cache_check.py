@@ -27,9 +27,12 @@ with sync_playwright() as api, tempfile.TemporaryDirectory() as profile:
             assert requests
             continue
         assert not requests
-        p.fill('#felix form input','What is inside the piano?')
+        p.click('text=Switch to comedy')
+        p.click('text=Clear chat')
+        p.fill('#felix form input','What is inside the judge’s pocket?')
         p.click('#felix form button')
-        expect(p.locator('.log p').last).to_contain_text('AI / Qwen2.5', timeout=185000)
+        expect(p.locator('.director')).to_contain_text('Turn AI off',timeout=185000)
+        expect(p.locator('.log p').last).to_contain_text('AI / Qwen2.5')
         print(p.locator('.log p').last.inner_text(), flush=True)
         p.click('text=Turn AI off')
         p.click('text=Remove saved models')

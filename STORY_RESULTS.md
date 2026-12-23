@@ -2,6 +2,22 @@
 
 [Try the live chat](https://harshit-0018.github.io/foley-and-co/#felix) · [Architecture](ARCHITECTURE.md#how-felix-answers-in-the-browser) · [Desktop](demo/felix-1280.webp) · [Mobile](demo/felix-375.webp)
 
+## Instant start and saved weights
+
+The [instant-start release](https://github.com/Harshit-0018/foley-and-co/commit/81c0d88fdedcddb53407443e41c24825b8c0ac1d) passed the following checks on GitHub Pages.
+
+| Check | Result |
+| --- | --- |
+| First visit and reload | No requests to the AI worker, Hugging Face or jsDelivr during the instant flow. Tested at 375 and 1280 px. |
+| Browser AI detection | Simulated available, downloadable and missing browser API states passed. The downloadable state never started a model session. A native browser AI model was not available for real inference in the test environment. |
+| Existing features | Chat, cancellation, unavailable model recovery, synthetic microphone recording, playback and WAV download passed at both widths. |
+| Real Qwen reload | The initial transfer logged two ONNX requests including a redirect. A full reload with ONNX requests blocked logged zero. The saved model answered “Inside the judge’s pocket is the egg.” Removing saved files passed. |
+| Local regression | 94 studio tests and 15 story checks passed. |
+
+[Instant checks](instant_check.py) and [Qwen cache checks](model_cache_check.py) are separate so the default path never needs a model. In the local cache test Chromium reported 519,338,023 bytes of IndexedDB usage. The browser may evict this data. Saving weights avoids repeating the large transfer. Initializing the model still takes time and may require fetching the runtime.
+
+A separate cache run with “What is inside the piano?” also loaded the weights without a new transfer. The reply review rejected the generated draft and the UI showed the labeled story desk fallback. Cached inference still has the same model quality limitations.
+
 ## Browser model comparison
 
 Select **Comedy**, open **Talk to Felix**, clear chat and enable the model. Ask “What is inside the judge’s pocket?” followed by “What happens next?” The same two questions exposed the earlier repeated phrase in the sample below.
