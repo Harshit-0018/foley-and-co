@@ -26,6 +26,8 @@ The exact loop disappeared, but this version jumps from an envelope to a newspap
 
 ### Upgrade checks
 
+[Verified Pages build](https://github.com/Harshit-0018/foley-and-co/commit/001e9af2fc5b90e257edf80870c5f0f13a2907b8) served the same player and worker bytes as the local build. The public desktop run reproduced both Qwen replies above. Both 375 px and 1280 px passed public recording, playback and WAV download with a synthetic mic. The mobile-width chat test exercised cancellation and failure recovery without fetching weights.
+
 The local run passed 15 conversation and reply checks, 94 studio unit tests and the existing socket and client checks. Chromium ran the player, model selection, cancellation, blocked download recovery, recording and WAV export at 375 and 1280 px. Both real models ran at desktop width. The checks include the old “pieces of paper” loop, a question echoed back in place of a continuation and rejection of a supplied cue without a complete model contribution.
 
 ## What changed in the mayor scene
