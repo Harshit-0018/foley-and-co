@@ -9,6 +9,9 @@ export const canRecord=!!(navigator.mediaDevices?.getUserMedia&&window.MediaReco
 export function createCall(ctx,scenes,index,update,hangup){
  let id=0,closed=false,rec=null,stream=null,recorder=null,source=null,timer,watchdog,listenLimit
  let take=null,dark=false,voice=false,muted=false,speaking=false,started=false
+ // Only unmodified studio samples live here. Never cache a caller's mix.
+ const studio=new Map()
+ let loading=null
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
  const show=patch=>{if(!closed)update({index,dark,voice,muted,take:take?.rhythm,choices:story.options(index),...patch})}
@@ -22,12 +25,18 @@ export function createCall(ctx,scenes,index,update,hangup){
    stream?.getTracks().forEach(t=>t.stop())
    stream=null
  }
- function cut(){
-   id++
-   clearTimeout(timer);clearTimeout(watchdog)
-   stopMic()
+ // Stop output without dropping the first words of a new direction.
+ function stopOutput(){
+   clearTimeout(watchdog)
+   loading?.abort();loading=null
    if(source){source.onended=null;source.stop();source=null}
    if(speaking){speaking=false;window.speechSynthesis?.cancel()}
+ }
+ function cut(){
+   id++
+   clearTimeout(timer)
+   stopOutput()
+   stopMic()
    return id
  }
  function tone(freq,delay,length){
@@ -51,13 +60,19 @@ export function createCall(ctx,scenes,index,update,hangup){
    cut()
    show({status:'Ready',listening:false,line:message})
  }
- function listen(n){
+ function listen(n,retry=true){
    if(!valid(n)||!voice||muted||rec)return
    try{
      const r=new Recognition()
      rec=r
      r.lang='en-US';r.interimResults=false;r.continuous=false
      const current=()=>valid(n)&&rec===r
+     let noSpeech=false
+     r.onspeechstart=()=>{
+       if(!current()||(!speaking&&!source&&!loading))return
+       stopOutput()
+       show({status:'Your turn',line:'Go ahead. I’m listening.',notice:''})
+     }
      r.onresult=e=>{
        if(!current())return
        const q=e.results[0][0].transcript.trim()
@@ -65,16 +80,21 @@ export function createCall(ctx,scenes,index,update,hangup){
      }
      r.onerror=e=>{
        if(!current())return
-       if(e.error!=='no-speech'){
-         voice=false;rec=null
-         show({listening:false,notice:'Voice unavailable. Use the buttons or type a direction.'})
-       }
+       if(e.error==='no-speech'){noSpeech=true;return}
+       if(!speaking&&!source&&!loading)show({status:'Ready'})
+       voice=false;rec=null
+       show({listening:false,notice:'Voice unavailable. Use the buttons or type a direction.'})
      }
      r.onend=()=>{
        if(!current())return
        rec=null
        show({listening:false})
-       if(!speaking&&!source)show({status:'Ready',notice:'No direction caught. Tap Talk to try again.'})
+       // A single recognition window can expire before a scene finishes.
+       if(noSpeech&&retry&&(speaking||source)){
+         timer=setTimeout(()=>listen(n,false),120)
+         return
+       }
+       if(!speaking&&!source&&!loading)show({status:'Ready',notice:'No direction caught. Tap Talk to try again.'})
      }
      r.start()
      listenLimit=setTimeout(()=>{
@@ -91,9 +111,10 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  function ready(n){
    if(!valid(n))return
-   stopMic()
-   show({status:'Ready',listening:false})
-   timer=setTimeout(()=>listen(n),300)
+   clearTimeout(timer)
+   show({status:'Ready',listening:!!rec})
+   // Keep recognition in progress if the caller started just as the line ended.
+   if(!rec)listen(n)
  }
  function say(line,after,cue=''){
    const n=cut()
@@ -112,7 +133,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      if(gentle){style.rate=.88;style.pitch=1}
      u.lang='en-US';u.rate=style.rate;u.pitch=style.pitch
      u.onend=done
-     u.onerror=()=>{if(valid(n)){voice=false;idle(line);show({notice:'Read-aloud unavailable. Use the controls below.'})}}
+     u.onerror=()=>{if(valid(n)&&speaking){voice=false;idle(line);show({notice:'Read-aloud unavailable. Use the controls below.'})}}
      speaking=true
      watchdog=setTimeout(()=>{if(valid(n))idle('Speech timed out. Try Talk or use the buttons.')},24000)
      speechSynthesis.speak(u)
@@ -121,26 +142,38 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  async function play(){
    const n=cut(),scene=scenes[index]
+   let request
    show({status:'Cueing',line:scene.title+' · '+(dark?'After dark':'Original'),notice:'',listening:false})
    try{
-     const res=await fetch(scene.genre+(dark?'-dark':'')+'.mp3?v=10')
-     if(!valid(n))return
-     if(!res.ok)throw Error()
-     const samples=await mono(await res.arrayBuffer())
-     if(!valid(n))return
+     const url=scene.genre+(dark?'-dark':'')+'.mp3?v=10'
+     let samples=studio.get(url)
+     if(!samples){
+       request=new AbortController()
+       loading=request
+       listen(n)
+       const res=await fetch(url,{signal:request.signal})
+       if(!res.ok)throw Error()
+       const bytes=await res.arrayBuffer()
+       if(!valid(n)||request.signal.aborted)return
+       samples=await mono(bytes)
+       if(!valid(n)||request.signal.aborted)return
+       loading=null
+       if(studio.size===2)studio.delete(studio.keys().next().value)
+       studio.set(url,samples)
+     }
      const node=ctx.createBufferSource()
      node.buffer=renderCall(ctx,samples,take,scene.times[1])
-     source=node
      node.connect(ctx.destination)
      node.onended=()=>{
-       if(!valid(n))return
+       if(!valid(n)||source!==node)return
        source=null
        say(story.resume(index,take?.rhythm))
      }
      node.start()
+     source=node
      show({status:'On air',line:(take?'Your knocks':'Studio knocks')+' · '+scene.title+' · '+(dark?'After dark':'Original')})
      listen(n)
-   }catch{if(valid(n))idle('Couldn’t load the scene. Tap Replay to retry.')}
+   }catch{if(valid(n)&&!request?.signal.aborted)idle('Couldn’t load the scene. Tap Replay to retry.')}
  }
  async function record(){
    if(muted||!canRecord)return
@@ -185,9 +218,10 @@ export function createCall(ctx,scenes,index,update,hangup){
  function command(raw){
    if(closed||!started||!raw.trim())return
    const q=direction(raw.slice(0,180),story.options(index))
+     .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|follow the knocks)/i,'')
    show({notice:''})
    if(/^(hang up|end call|goodbye)$/i.test(q))return hangup()
-   if(/^(stop|pause|cut|hold on)$/i.test(q)){
+   if(/^(stop|pause|cut|hold on|wait|one second|hang on)$/i.test(q)){
      idle('Cut. Give me a new direction.')
      ready(id)
      return
@@ -226,6 +260,6 @@ export function createCall(ctx,scenes,index,update,hangup){
      else idle('Felix here. Record three knocks or try the studio take. Delay the third knock for After dark.')
    },
    talk(){if(!muted&&hasVoice){voice=true;idle('Your turn. Try “switch to space” or “replay”.');listen(id)}},
-   close(){closed=true;cut();stopRing();take=null;story.clear();ctx.close().catch(()=>{})}
+   close(){closed=true;cut();studio.clear();stopRing();take=null;story.clear();ctx.close().catch(()=>{})}
  }
 }
