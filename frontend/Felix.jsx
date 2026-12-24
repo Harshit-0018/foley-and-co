@@ -26,6 +26,7 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
  if(!takes.current)takes.current=scenes.map((_,n)=>rehearsal(n))
  current.current=i
  useEffect(()=>{
+   silence()
    if(pending.current&&pending.current.index!==i)stop('Scene changed. Enable AI again for open questions.')
  },[i])
  useEffect(()=>{if(location.hash==='#felix')document.getElementById('felix').scrollIntoView()},[])
@@ -60,10 +61,17 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
    clearTimeout(timer.current);worker.current?.terminate();worker.current=null
    pending.current=null;set('off');report('');notify(message)
  }
+ function recover(message){
+   const job=pending.current
+   stop(message)
+   if(job&&job.index===current.current){
+     add('assistant',instant(job.index,job.q)||takes.current[job.index].fallback(),'Felix · story desk',job.index)
+   }
+ }
  function enable(){
    if(location.protocol==='file:'){notify('Open the hosted demo or localhost for AI. Studio tips work offline.');return}
    set('loading');cache('');notify('');report('Loading the model…')
-   const fail=()=>stop('AI unavailable. Try the smaller model or use the story desk without a download.')
+   const fail=()=>recover('AI unavailable. The story desk is still open.')
    try{
      const w=new Worker('felix-worker.js?v=3',{type:'module'})
      worker.current=w
@@ -110,6 +118,7 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
    const q=raw.trim().slice(0,240)
    if(!q||locked)return
    silence();player.current.pause();edit('');notify('')
+   if(/^(stop|cut|pause|hold on)[.!]?$/i.test(q)){notify('Cut. Ready for your next direction.');return}
    const target=scenes.findIndex(s=>new RegExp('\\b'+s.genre+'\\b','i').test(q))
    const reply=t=>add('assistant',t,'Felix · studio guide')
    const prior=history.current.filter(m=>m.index===i).slice(-6)
@@ -122,7 +131,7 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
    if(/(how|make|create|sound).*\bthunder\b/i.test(q))return reply('Hold a baking sheet by its edges and gently flex it. Start with a long rumble, then let it settle before the next knock.')
    if(/(how|make|create|sound).*\b(footsteps|walking)\b/i.test(q))return reply('Walk two shoes across a folded towel with your hands. Alternate heel and toe. Leave a long pause right before the door.')
    if(/(how|make|create|sound).*\bwind\b/i.test(q))return reply('Blow gently across an empty bottle. Tilt the neck away as you breathe out, so the gust fades into the distance.')
-   if(/^(what did i record|what.*(my cue|my recording)|did you hear)/i.test(q))return reply(mix?'Your take is in all five scenes. I know it’s there, but I can’t hear the recording.':'We’re using the studio knocks. Choose Record your own to replace them.')
+   if(/^(what did i record|what.*(my cue|my recording)|did you hear)/i.test(q))return reply(mix?({held:'Two taps, a wait, then the last one. Try “Follow the knocks” to use that pause.',regular:'Three even beats. Try “Follow the knocks” to turn them into a signal.',unclear:'Your take is in the mix. I couldn’t separate three taps. Try again or choose an ending.'})[mix.rhythm]:'We’re using the studio knocks. Choose Record your own to replace them.')
    if(/^(?:play |switch to |give me |try |use )?(?:the )?(?:after dark|original ending|original take|ending [ab])[.!]?$/i.test(q)){
      const next=/after dark|ending b/i.test(q)
      direct(next)
@@ -134,8 +143,8 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
    }
    const take=takes.current[i]
    const openFollowUp=(phase==='ready'||native)&&prior.at(-1)?.label==='Felix · AI'&&/^(why|what happens next|go on|continue|and then|then what)\??$/i.test(q)
-   const story=!openFollowUp&&take.respond(q)
-   if(story&&/darker|scarier|spookier|creepy|sinister|less scary|lighter|happier/i.test(q)){
+   const story=!openFollowUp&&take.respond(q,mix?.rhythm)
+   if(story&&/^(?:make (?:it|this|that) |give me (?:a )?)?(?:darker|scarier|spookier|creepy|sinister|less scary|lighter|happier)(?: ending| instead)?[.!?]?$/i.test(q)){
      const next=!/less scary|lighter|happier/i.test(q)
      direct(next)
      return add('assistant',(next?scene.alternate:story)+' '+(next?'After dark is ready.':'Try the original take for another twist.'),'Felix · story desk')
@@ -153,7 +162,7 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
    const messages=[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]
    if(phase!=='ready')return useInstalled(messages,pending.current)
    worker.current.postMessage({genre:scene.genre,messages})
-   timer.current=setTimeout(()=>stop('The model took too long. Try a shorter question or use a studio tip.'),180000)
+   timer.current=setTimeout(()=>recover('The model timed out. Back to the story desk.'),45000)
  }
  function dictate(){
    silence();player.current.pause();notify('')
@@ -169,7 +178,7 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
  return <section id="felix" aria-label="Talk to Felix">
  <div className="director"><small>Studio 01 / {scene.genre}</small>
  <h2>Talk to Felix</h2>
- <p>Start with a hidden clue, add a prop or change the ending. The story desk is ready.</p>
+ <p>Follow the knocks and choose what happens next. Try “Add a bell” to write a prop into the scene.</p>
  <small>{native&&phase==='off'?'Browser AI available locally':'Instant story desk'}</small>
  <details className="optional"><summary>Optional AI models</summary>
  <p className="fine">For open questions. First use loads weights and runtime from Hugging Face and jsDelivr. Weights are saved here if storage allows.</p>
@@ -184,13 +193,14 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
  </details>
  <p role="status">{progress||note}</p>
  {window.speechSynthesis&&<label><input type="checkbox" checked={voice} onChange={e=>talk(e.target.checked)}/> Read replies aloud</label>}
- <p className="fine">Browser voice services may process speech or text online. For local conversation, type and leave read-aloud off. Felix only sees text.</p></div>
+ <p className="fine">Browser voice services may process speech or text online. For local conversation, type and leave read-aloud off. Felix uses text and tap timing. Your recording stays here.</p></div>
  <div className="chat">
  <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. What should we hide in this scene?</p>
  {log.map((m,n)=><p key={n}><b>{m.label}{m.engine?' / '+m.engine:''}{m.cued?' + cue':''} · {scenes[m.index].genre}</b>{m.content}</p>)}
  {phase==='thinking'&&<p><b>Felix · AI</b>Thinking…</p>}</div>
- <div className="ideas">{['What’s hidden inside?','Give them a name','What happens next?',dark?'Less scary':'Darker ending',mix?'How was my timing?':'Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
- <button disabled={!!busy} onClick={()=>{silence();hear()}}>Hear {dark?'After dark':'the original'} ending</button>
+ <div className="ideas">{[...takes.current[i].options(),'What’s hidden inside?','Give them a name','What happens next?',dark?'Less scary':'Darker ending',mix?'How was my timing?':'Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
+ {(voice||phase==='thinking')&&<button onClick={()=>{silence();if(phase==='thinking')stop('Reply stopped. Give me a new direction.')}}>Cut!</button>}
+ <button disabled={!!busy} onClick={()=>{silence();if(phase==='thinking')stop();hear()}}>Hear {dark?'After dark':'the original'} ending</button>
  <form onSubmit={e=>{e.preventDefault();ask(input)}}>
  <input aria-label="Question for Felix" placeholder="Ask Felix…" maxLength={240} value={input} onChange={e=>edit(e.target.value)}/>
  <button disabled={!!locked||!input.trim()}>Send</button></form>

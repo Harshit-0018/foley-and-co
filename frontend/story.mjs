@@ -1,3 +1,4 @@
+import {improv} from './improv.mjs'
 // Authored radio beats. Each scene has its own cast, sound motif and two endings.
 const plays=[
  ['the pianist','Ivy Ivory','Finch Keyes',
@@ -40,7 +41,8 @@ export function rehearsal(index){
  const [role,first,second,action,clue,dark,warm,why,prop]=plays[index]
  let name=first,beat=0,tone='',last='',named=false
  const finish=()=>tone==='dark'?dark:warm
- function answer(raw){
+ const subplot=improv(index)
+ function answer(raw,rhythm){
    const q=raw.toLowerCase().trim().replace(/[.!?]+$/,'')
    const custom=raw.match(/^(?:let.s )?(?:call|name|rename) (?:him|her|them|the \w+) ([\p{L}][\p{L} ’'-]{0,34})[.!]?$/iu)
    if(custom){name=custom[1].trim();named=true;beat=0;return 'Right, '+name+' it is. Let’s hear what happens after the knocks.'}
@@ -50,6 +52,9 @@ export function rehearsal(index){
      named=true
      return name+'. '+['Even the piano calls for an encore.','That’s the name on the breakfast receipt.','The kettle whistles whenever I say it.','Listen for that name over the station speaker.','It’s written on the stamp in silver ink.'][index]
    }
+   const line=subplot.respond(q,name,rhythm)
+   if(line)return line
+   if(/\b(ending|end it|twist|scarier|spooky|spookier|scary|darker|creepy|eerie|sinister|happier|happy|gentler|warmer|lighter|sweet|cheerful)\b/.test(q))subplot.reset()
    if(/^(why|how come)\b|\b(explain the (twist|ending)|who .*stole|who .*stolen|what do the knocks mean)\b/.test(q))return why
    if(/\bless scary\b/.test(q)){tone='warm';beat=3;return warm}
    if(/\b(scarier|spooky|spookier|scary|darker|creepy|eerie|sinister)\b/.test(q)){tone='dark';beat=3;return dark}
@@ -68,8 +73,9 @@ export function rehearsal(index){
    return null
  }
  return {
-   respond(raw){const text=answer(raw);if(text)last=text;return text},
-   context:()=>role+' is '+name+'. The key prop is '+prop+'. '+(tone?'The ending is '+tone+'. ':'')+(last?'Last direction: '+last:''),
+   options:subplot.options,
+   respond(raw,rhythm){const text=answer(raw,rhythm);if(text)last=text;return text},
+   context:()=>role+' is '+name+'. The key prop is '+prop+'. '+(tone?'The ending is '+tone+'. ':'')+(last?'Last direction: '+last:'')+subplot.context(),
    fallback:()=>'Let’s try a close-up of '+prop+'. Should '+name+' investigate, or shall we cut to a darker ending?'
  }
 }
