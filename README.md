@@ -6,7 +6,7 @@ Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and pr
 
 **[Talk to Felix immediately](https://harshit-0018.github.io/foley-and-co/#felix)**. Try “What’s hidden inside?”, “Add a bell”, then “Switch to comedy”. The story desk uses local rules and authored dialogue. No model download or account is needed. On browsers with a compatible English model already available, Felix can also use it for open questions. A browser that needs a new model stays on the story desk.
 
-For optional full text generation, expand **Optional AI models**, choose a model and select **Enable AI**. Try “What is inside the judge’s pocket?” You can ask a follow-up, stop generation or clear the chat. AI replies can make mistakes.
+For optional full text generation, expand **Optional AI models**, choose a model and select **Enable AI**. Try “What is inside the judge’s pocket?” You can ask a follow-up, stop generation or clear the chat.
 
 | Choose a mode | First load | Best for |
 | --- | --- | --- |
