@@ -2,6 +2,22 @@
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Call Felix in your browser
+
+[Open the listening room](https://harshit-0018.github.io/foley-and-co/) and select **Call Felix**. You’re the sound artist. Give Felix a rhythm, interrupt the performance and hear the same knocks take on a new meaning in another story.
+
+> **Browser simulation** · No telephone number, Twilio connection or model download is needed. The [inbound Twilio pilot](PHONE.md) remains disabled.
+
+1. **Answer the call.** With headphones, choose **Answer with voice** on a supported browser. After the beep, make two quick taps, wait half a second, then tap once more. For a microphone-free run, choose **Use buttons only** → **Studio knocks**.
+2. **Redirect the scene.** While the piano story plays, say or type “Wait, switch to space.” Your recording moves with you. Try “Follow the knocks” and “Open the parcel.”
+3. **Change the rules.** Say “What if time stops?”, choose “Catch the sound”, then ask “Why?” Select **Recap** to hear what Felix remembers. **Cut** stops the current performance. **End call** discards the call’s take and story memory.
+
+Prefer a guided first take? Open [Talk to Felix](https://harshit-0018.github.io/foley-and-co/#felix) → **Start rehearsal**. Pick a prop, direct an action and choose an ending in about a minute. **Start hands-free** is optional. The guide waits for Felix to finish, listens for one choice and retries once before returning to buttons.
+
+The simulator uses authored dialogue. Branches change the conversation, and the final playback uses one of the ten recorded performances. Browser speech services may process voice input or read-aloud text online. For a local interaction, use buttons and typed directions with speech off.
+
+[Browser workflow](#browser-workflow) · [Implementation and test checkpoint](#browser-release-checkpoint) · [Audio and interruption details](ARCHITECTURE.md#call-simulator)
+
 ### Give Felix a cue
 
 You’re the sound artist for a radio play. **Five plays, ten endings, one sound you make.** Choose **Comedy**, press **Play**, then switch from **A · Original** to **B · After dark**. The same jury of hens gets a very different verdict. Use **Hear ending** to skip straight to the twist.
@@ -174,6 +190,30 @@ These two takes came from Chromium with synthetic microphone input. The opening 
 ![Desktop rehearsal with a generated ending](demo/studio.webp)
 
 </details>
+
+## Browser workflow
+
+The public demo runs on GitHub Pages. The listening room and simulator share stories and timing rules, but each owns its recording. Starting a simulated call leaves the listening-room take untouched.
+
+```mermaid
+flowchart TD
+    Start["Open Foley & Co."] --> Mode{"Choose an experience"}
+    Mode -->|Listening room| Room["Play a scene or record a take"]
+    Mode -->|Call Felix| Call["Answer with voice or buttons"]
+    Room --> Guide["Direct Felix in chat or guided rehearsal"]
+    Guide --> Player["Choose A or B and play or export a WAV"]
+    Call --> Cue{"Pick a sound"}
+    Cue -->|Microphone| Rhythm["Measure three knocks in two seconds"]
+    Cue -->|Studio| Studio["Use the recorded knocks"]
+    Rhythm --> Mix["Mix the selected scene at 8 kHz"]
+    Studio --> Mix
+    Mix --> Listen["Play the scene and take directions"]
+    Listen -->|Interrupt or replay| Change["Stop current output and update the scene"]
+    Change --> Mix
+    Listen -->|End call| Clear["Release the mic and discard the session"]
+```
+
+The [browser architecture](ARCHITECTURE.md#call-simulator) explains the simulator. The next diagram covers the separate Python studio and phone adapter.
 
 ## System architecture
 
@@ -438,6 +478,24 @@ The gateway test uses an in-process HTTP and WebSocket client, a fictitious orig
 The server keeps cue samples in memory for the current connection, with a 90-second idle timeout. Neural playback keeps up to 20 synthesized lines per session. Reset and disconnect clear this cache. Exported files remain on your device after reset. The rehearsal endpoint is for loopback only. Do not expose it publicly.
 
 Live Twilio validation is pending. Keep the gateway offline until credits and spending controls are confirmed. Real-call testing still needs to verify signatures through the hosting proxy, latency, speech interruption, noise, consent and hangup behavior. None of the offline checks provision resources or place calls.
+
+## Browser release checkpoint
+
+**24 December 2026** · [Source at 98230ac](https://github.com/Harshit-0018/foley-and-co/commit/98230aca3829ba9d44a39b1e8a98d8cfaf80ec0a) · [Pages at 1f8147b](https://github.com/Harshit-0018/foley-and-co/commit/1f8147b33e71db9047978453d8c3fa9dc2134fdc)
+
+| Change | What to try or verify |
+| --- | --- |
+| [#1 · Phone audio tests](https://github.com/Harshit-0018/foley-and-co/pull/1) | Compare knock classification before and after an 8 kHz μ-law round trip, including clipping, silence and threshold cases. |
+| [#2 · Branching rehearsals](https://github.com/Harshit-0018/foley-and-co/pull/2) | Name the lead, add a bell, ask who set the timer and follow either path in each genre. |
+| [#3 · Spoken direction and music](https://github.com/Harshit-0018/foley-and-co/pull/3) | Review a transcript or use **Speak & send**. Enable expressive read-aloud and optional three-note scene cues. The cues stay out of WAV exports. |
+| [#4 · Guided rehearsal](https://github.com/Harshit-0018/foley-and-co/pull/4) | Complete three choices by voice or button. Stop listening and resume without losing your place. |
+| [#5 · Call simulator](https://github.com/Harshit-0018/foley-and-co/pull/5) | Answer, record, replay, mute the microphone, erase a take and hang up. |
+| [#6 · Call memory](https://github.com/Harshit-0018/foley-and-co/pull/6) | Try “Call me Robin” and “Call them June.” Your nickname follows you across genres. Each scene keeps its own cast, props and decisions. |
+| [#7 · Interruptions and replay](https://github.com/Harshit-0018/foley-and-co/pull/7) | Interrupt narration, playback or a pending scene load. Replay reuses decoded studio audio while mixing the current take afresh. |
+
+**Verification at this checkpoint.** 52 Node tests, 8 Python rhythm tests and 8 Chromium suites passed locally. Browser checks covered 375 px and 1280 px layouts with synthetic microphone input and simulated speech events. See [reproduction commands and timing measurements](ARCHITECTURE.md#browser-regression-checkpoint).
+
+**Still to verify.** Test with physical microphones, real speech services, room noise and different devices. A live Twilio call and independent judge access remain unverified. The simulator cannot establish end-to-end telephone performance.
 
 ## Working on the project
 
