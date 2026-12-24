@@ -68,6 +68,90 @@ GitHub Pages serves the frontend. Choosing **Enable AI** fetches the runtime fro
 
 Generation blocks repeated three-token sequences for Qwen and two-token sequences for SmolLM2. Continuation requests explicitly ask for a fresh action and sound. For Qwen continuations, the worker focuses on the most recent line and genre. An authored opening phrase ties the new line to a sound in the scene. The model completes that phrase. The pocket question also uses a location-based opening. A question in place of the next beat is rejected. A second check looks for repeated three-word phrases, including common singular and plural variants. The UI waits for a complete candidate before displaying or speaking it. It checks for fragments, repeated phrases, copied questions, duplicate answers and some false claims about hearing audio. A rejected answer becomes a labeled story prompt. These checks cannot guarantee coherence. Switching scenes during inference cancels the old worker. A failed download leaves the guide and story desk available. The live page has no Twilio or AWS dependency.
 
+## Call simulator
+
+[Call Felix](https://harshit-0018.github.io/foley-and-co/) runs entirely through the browser interface. The simulation has its own session and does not contact the Python studio, a Twilio number or a model server. Browser speech recognition and synthesis can use online services. The public simulator does not exercise the signed webhooks or WebSocket gateway described in [PHONE.md](PHONE.md).
+
+### Three ways to direct Felix
+
+| Entry point | State and control flow |
+| --- | --- |
+| [Listening room](frontend/room.jsx) and [chat](frontend/Felix.jsx) | The player owns the recording and WAV mixes. Chat uses the take’s presence and timing category. [Spoken direction](frontend/performance.mjs) maps phrases such as “second choice” to the current options and sets the pace and pitch of read-aloud. Optional musical cues use Web Audio. |
+| [Guided rehearsal](frontend/Guide.jsx) | [Three choices](frontend/guide.mjs) drive the prop, action and recorded ending. Hands-free mode waits for each spoken prompt to finish before opening recognition. A missed turn gets one retry. Stopping voice leaves button controls available. |
+| [Call simulator](frontend/Call.jsx) | The call dialog displays elapsed time. [One session](frontend/callSession.mjs) owns recording, playback, speech callbacks and [story memory](frontend/callStory.mjs). During supported voice turns, recognition can overlap narration and scene playback so the caller can interrupt. Headphones help prevent speaker audio from triggering recognition. |
+
+### How a call handles an interruption
+
+```mermaid
+sequenceDiagram
+    participant User as Caller
+    participant Voice as Browser speech
+    participant Session as Call session
+    participant Story as Story desk
+    participant Audio as Web Audio
+    User->>Session: Answer and choose a sound
+    Session->>Audio: Play the selected scene with its cue
+    Session->>Voice: Listen for a direction
+    User->>Voice: Wait, switch to space
+    Voice-->>Session: Speech starts
+    Session->>Audio: Stop the current source
+    Session->>Voice: Cancel narration and keep listening
+    Voice-->>Session: Final transcript
+    alt Change genre or replay
+        Session->>Audio: Mix the current take into the requested track
+    else Ask about the story
+        Session->>Story: Resolve the question in this genre
+        Story-->>Session: Reply and next choices
+        Session->>Voice: Read the reply if enabled
+    end
+    User->>Session: End call
+    Session->>Voice: Abort recognition and cancel speech
+    Session->>Audio: Stop playback and close the context
+```
+
+**Signal path.** [phoneAudio.mjs](frontend/phoneAudio.mjs) decodes the two-second recording to 8 kHz mono and applies a G.711 μ-law round trip before [timing analysis](frontend/rhythm.mjs). The take fits a one-second slot at the scene’s cue time. A delayed third tap selects After dark. Regular or unclear timing starts with Original, and the listener can switch manually. A second μ-law round trip applies to the mixed track. The browser’s spoken replies are separate from that track.
+
+**Turn ownership.** A speech-start event can stop the audio source, cancel synthesis or abort a pending fetch before the final transcript arrives. The recognizer stays open for the direction. Each new turn invalidates older callbacks. A late decode or cancelled line cannot start a new performance. One no-speech retry is allowed during active output.
+
+**Memory and cleanup.** [Rehearsal logic](frontend/story.mjs) and [branching dialogue](frontend/improv.mjs) keep the lead, prop and choice per genre. The simulator also handles three “what if” branches, recaps and changes of tone using authored lines. Timing measures spacing, and emotional cues come from the caller’s words. The cache holds up to two unmodified decoded studio tracks per call. Each replay mixes a fresh copy with the current take.
+
+| Direction | Effect |
+| --- | --- |
+| “Forget my name” | Remove the caller nickname and clear repeatable lines. |
+| “Forget me” | Reset the nickname and all scene rehearsals. The sound take remains available. |
+| “Erase take” | Drop the personal recording and restore studio knocks. |
+| End call, close the dialog or hide the tab | Release microphone tracks, stop speech and playback, clear the call cache and discard call memory. |
+
+## Browser regression checkpoint
+
+For the [documented browser release](README.md#browser-release-checkpoint), use Python 3.12, Node 22 or 24, the [studio dependencies](README.md#start-the-studio), Playwright and Chromium. Run from the repository root with the Python environment active. Use a clean checkout when rebuilding the generated player.
+
+```sh
+(cd frontend && npm ci && npm run build)
+node --test frontend/*.test.mjs
+python -m unittest test_rhythm_parity
+python serve_demo.py
+```
+
+Keep the server running. In a second POSIX shell with the same Python environment, set the URL explicitly so all eight checks use the same server. Set `CHROMIUM_PATH` if using an existing Chromium executable. Leave `CHECK_MODEL` unset to avoid optional model downloads.
+
+```sh
+export ROOM_URL=http://127.0.0.1:8989/
+for suite in instant felix remix improv performance guide call turns; do
+  python "${suite}_check.py" || exit 1
+done
+```
+
+[turns_check.py](turns_check.py) measures the interval from a scripted Replay click to the Web Audio source's `start()` invocation. The comparison used ten warm replays per width in local headless Chromium. The first play is excluded from the medians and included in the fetch count.
+
+| Local measurement | Before [#7](https://github.com/Harshit-0018/foley-and-co/pull/7) | After |
+| --- | ---: | ---: |
+| Median replay scheduling, 375 px | 19.70 ms | 5.55 ms |
+| Median replay scheduling, 1280 px | 22.05 ms | 5.65 ms |
+| MP3 fetch calls across eleven plays of one cut | 11 | 1 |
+
+The simulated recognizer previously restarted after about 306 ms. In the updated test the same listener remained active. These results describe browser scheduling and application fetch calls. They do not measure network transfers, physical speaker output, recognition accuracy or carrier latency.
+
 ## Process boundaries
 
 | Entry point | Owns | Does not require |
