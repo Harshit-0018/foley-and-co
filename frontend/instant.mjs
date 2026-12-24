@@ -31,8 +31,6 @@ export function instant(i,q,previous=''){
  if(/^(help|what can you do|how do i play)/i.test(q))return 'Try “What’s hidden inside?”, then “Go on.” You can name the lead, change the ending, or ask for a sound tip.'
  if(/^(thanks|thank you|nice|great|awesome)\b/i.test(q))return 'I’ll keep the tape rolling. One more take?'
  if(/^(who|what) (is|are) (felix|you)/i.test(q))return 'I’m Felix, your radio director. You make the sounds, I’ll make trouble for our characters.'
- const prop=q.match(/^(?:add|use|include|bring in) (?:an? |the )?([a-z][a-z -]{1,26})[.!]?$/i)
- if(prop)return 'Let’s put the '+prop[1].toLowerCase()+' beside '+['the piano','the witness stand','the teacup','the ticket booth','the parcel'][i]+'. On the third knock, it starts ticking. Who set the timer?'
  let best=0,line=''
  for(const [example,lines] of library){
    const score=words(example).reduce((n,w)=>n+Number(tokens.has(w)),0)
