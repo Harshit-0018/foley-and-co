@@ -64,7 +64,7 @@ export default function Call({i,onOpen,onClose,disabled}){
     </>}
     {(!hasVoice||!canRecord)&&<p className="callFine">Hands-free voice is unavailable in this browser. Use the controls below.</p>}
     <button onClick={()=>session.current.answer(false)}>Use buttons only</button>
-    <p className="callFine">No microphone until you choose to record. The take stays in this tab and is discarded on hang-up.</p>
+    <p className="callFine">No microphone until you choose to record. The take and story memory last only for this call. Say “forget me” to clear the story.</p>
    </>}<button className="hang" onClick={end}>Decline</button></>:<>
     <div className="callScript" aria-live="polite">
      <small>{status}{listening?' · Listening':''}{muted?' · Mic muted':''}</small>
@@ -78,12 +78,12 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send('Replay')}>Replay</button>
      <button onClick={()=>send(view.dark?'Original':'After dark')}>{view.dark?'Original':'After dark'}</button>
     </div>
-    <div className="callIdeas">{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
+    <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
     <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
-     <input aria-label="Direct the call" value={input} placeholder="Try “switch to space”" maxLength={180} onChange={e=>edit(e.target.value)}/>
+     <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>
      <button disabled={!input.trim()}>Send</button>
     </form>
-    <p className="callFine">{voice?'Say “replay”, “record again” or “hang up”.':'Scene audio · 8 kHz μ-law. Type or tap to direct.'}</p>
+    <p className="callFine">{voice?'Say “replay”, “record again” or “hang up”.':'Try “call me Ash” or “switch to space”. Scene audio · 8 kHz μ-law.'}</p>
     <div className="callControls">
      <button disabled={!canRecord&&!voice} aria-pressed={muted} onClick={()=>session.current.mute()}>{muted?'Unmute mic':'Mute mic'}</button>
      {hasVoice&&voice&&<button disabled={muted} onClick={()=>session.current.talk()}>Talk</button>}

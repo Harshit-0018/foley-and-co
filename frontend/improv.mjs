@@ -96,5 +96,5 @@ export function improv(index){
    if(stage==='why'&&next)stage=''
    return null
  }
- return {respond,options,reset:()=>{stage=''},context:()=>prop?' Added prop: '+prop+'.':''}
+ return {respond,options,details:()=>({prop,choice:s.choices[choice]}),reset:()=>{stage=''},context:()=>prop?' Added prop: '+prop+'.':''}
 }

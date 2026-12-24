@@ -1,5 +1,5 @@
 import {analyze,mono,renderCall} from './phoneAudio.mjs'
-import {rehearsal} from './story.mjs'
+import {callStory} from './callStory.mjs'
 import {direction,performance as delivery} from './performance.mjs'
 
 const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
@@ -9,9 +9,9 @@ export const canRecord=!!(navigator.mediaDevices?.getUserMedia&&window.MediaReco
 export function createCall(ctx,scenes,index,update,hangup){
  let id=0,closed=false,rec=null,stream=null,recorder=null,source=null,timer,watchdog,listenLimit
  let take=null,dark=false,voice=false,muted=false,speaking=false,started=false
- const desks=scenes.map((_,n)=>rehearsal(n))
+ const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
- const show=patch=>{if(!closed)update({index,dark,voice,muted,take:take?.rhythm,choices:desks[index].options(),...patch})}
+ const show=patch=>{if(!closed)update({index,dark,voice,muted,take:take?.rhythm,choices:story.options(index),...patch})}
  function stopMic(){
    clearTimeout(listenLimit)
    const old=rec
@@ -95,7 +95,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    show({status:'Ready',listening:false})
    timer=setTimeout(()=>listen(n),300)
  }
- function say(line,after){
+ function say(line,after,cue=''){
    const n=cut()
    show({line,status:'Felix speaking',notice:'',listening:false})
    if(!voice||muted){show({status:'Ready'});return}
@@ -107,7 +107,9 @@ export function createCall(ctx,scenes,index,update,hangup){
    }
    try{
      const u=new SpeechSynthesisUtterance(line)
-     const style=delivery(index,'',dark)
+     const gentle=/nervous|scared|worried|afraid|gentler|too scary|go easy/i.test(cue)
+     const style=delivery(index,/surprise me|give me a scare|make it tense/i.test(cue)?'darker':/joke|cheer me up|bored/i.test(cue)?'funny':cue,dark)
+     if(gentle){style.rate=.88;style.pitch=1}
      u.lang='en-US';u.rate=style.rate;u.pitch=style.pitch
      u.onend=done
      u.onerror=()=>{if(valid(n)){voice=false;idle(line);show({notice:'Read-aloud unavailable. Use the controls below.'})}}
@@ -133,7 +135,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      node.onended=()=>{
        if(!valid(n))return
        source=null
-       say(desks[index].respond('Follow the knocks',take?.rhythm))
+       say(story.resume(index,take?.rhythm))
      }
      node.start()
      show({status:'On air',line:(take?'Your knocks':'Studio knocks')+' · '+scene.title+' · '+(dark?'After dark':'Original')})
@@ -162,6 +164,7 @@ export function createCall(ctx,scenes,index,update,hangup){
          const samples=await mono(await new Blob(chunks,{type:r.mimeType}).arrayBuffer())
          if(!valid(n))return
          take=analyze(samples)
+         story.forgetLines()
          dark=take.rhythm==='held'
          const text={held:'That pause before the third knock just turned the lights out. After dark.',regular:'Three even beats. Here comes your original cut.',unclear:'I kept your sound. I couldn’t separate three taps, so let’s use the original.'}[take.rhythm]
          if(voice)say(text,play)
@@ -181,9 +184,8 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  function command(raw){
    if(closed||!started||!raw.trim())return
-   const desk=desks[index]
-   const q=direction(raw.slice(0,180),desk.options())
-   show({heard:raw,notice:''})
+   const q=direction(raw.slice(0,180),story.options(index))
+   show({notice:''})
    if(/^(hang up|end call|goodbye)$/i.test(q))return hangup()
    if(/^(stop|pause|cut|hold on)$/i.test(q)){
      idle('Cut. Give me a new direction.')
@@ -196,17 +198,17 @@ export function createCall(ctx,scenes,index,update,hangup){
      return record()
    }
    if(/^(erase|erase take|erase my take)$/i.test(q)){
-     take=null;dark=false
+     story.forgetLines();take=null;dark=false
      return say('Your take is erased. Say replay for the studio knocks.')
    }
-   if(/^(studio knocks|use yours)$/i.test(q)){take=null;dark=false;return play()}
+   if(/^(studio knocks|use yours)$/i.test(q)){story.forgetLines();take=null;dark=false;return play()}
    if(/^(play|replay|play again|play it again|play the scene)$/i.test(q))return play()
    if(/^(after dark|darker ending|make it darker|original|original ending|less scary)$/i.test(q)){
      dark=!/original|less scary/i.test(q);return play()
    }
    const target=scenes.findIndex(s=>new RegExp('^(?:(?:switch to|play|try|change to) )?'+s.genre+'$','i').test(q))
    if(target>=0){index=target;return play()}
-   say(desk.respond(q,take?.rhythm)||'Give me a cue. Say replay, switch to comedy, or follow the knocks.')
+   say(story.reply(index,q,take?.rhythm),null,q)
  }
  function mute(){
    muted=!muted
@@ -224,6 +226,6 @@ export function createCall(ctx,scenes,index,update,hangup){
      else idle('Felix here. Record three knocks or try the studio take. Delay the third knock for After dark.')
    },
    talk(){if(!muted&&hasVoice){voice=true;idle('Your turn. Try “switch to space” or “replay”.');listen(id)}},
-   close(){closed=true;cut();stopRing();take=null;ctx.close().catch(()=>{})}
+   close(){closed=true;cut();stopRing();take=null;story.clear();ctx.close().catch(()=>{})}
  }
 }
