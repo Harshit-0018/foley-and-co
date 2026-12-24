@@ -1,3 +1,4 @@
+import {timing} from './rhythm.mjs'
 // Keep the original timecodes. Replace only the one-second Foley stem.
 export async function remix(blob){
   const context=new AudioContext({sampleRate:24000})
@@ -6,8 +7,8 @@ export async function remix(blob){
     let peak=0
     for(const v of samples) peak=Math.max(peak,Math.abs(v))
     if(peak<.006) throw Error('That take was too quiet. Try tapping closer to the mic.')
-    const mixes=await Promise.all(scenes.map(async scene=>{
-      const res=await fetch(scene.genre+'.mp3')
+    const mixes=await Promise.all([...scenes,...scenes].map(async (scene,index)=>{
+      const res=await fetch(scene.genre+(index>=scenes.length?'-dark':'')+'.mp3?v=10')
       if(!res.ok) throw Error('Could not load this track. Please try again.')
       const audio=await context.decodeAudioData(await res.arrayBuffer())
       const track=audio.getChannelData(0)
@@ -21,7 +22,7 @@ export async function remix(blob){
       }
       return wav(track,size)
     }))
-    return mixes.map(b=>URL.createObjectURL(b))
+    return {urls:mixes.map(b=>URL.createObjectURL(b)),rhythm:timing(samples,context.sampleRate)}
   }finally{await context.close()}
 }
 function wav(track,rate){

@@ -114,3 +114,8 @@ aside{margin-top:20px;transform:none}
 #felix .optional{margin:12px 0;padding:12px 0}
 #felix .optional summary{font-size:15px}
 #felix .log{height:258px}
+.cuts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.cuts button{padding:8px 12px;font-size:14px;border:1px solid var(--line);font-weight:600}
+.cuts button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.cuts button:last-child{color:var(--red);border:0;text-decoration:underline}
+@media(max-width:480px){.cuts button{font-size:12px;padding:9px 5px}}

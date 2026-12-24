@@ -2,6 +2,14 @@
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+### Give Felix a cue
+
+You’re the sound artist for a radio play. **Five plays, ten endings, one sound you make.** Choose **Comedy**, press **Play**, then switch from **A · Original** to **B · After dark**. The same jury of hens gets a very different verdict. Use **Hear ending** to skip straight to the twist.
+
+- **With a microphone** — Record three desk taps in two seconds. Space them evenly for A. Hold back the third tap for B. Felix keeps your recording across genres. Ask “How was my timing?” to get his direction.
+- **Without a microphone** — [Original comedy](demo/comedy.mp3) · [After dark](demo/comedy-dark.mp3) · [What we tested](STORY_RESULTS.md#performed-endings)
+- **Over the phone** — The Twilio Media Streams pilot remains disabled. The public demo runs in the browser. The local studio and phone rehearsal have separate speech engines.
+
 Pick **Mystery**, press **Jump to the knocks**, then switch to **Comedy** and press it again. Follow the highlighted lines to hear the same three knocks change meaning.
 
 **[Talk to Felix immediately](https://harshit-0018.github.io/foley-and-co/#felix)**. Try “What’s hidden inside?”, “Add a bell”, then “Switch to comedy”. The story desk uses local rules and authored dialogue. No model download or account is needed. On browsers with a compatible English model already available, Felix can also use it for open questions. A browser that needs a new model stays on the story desk.
@@ -32,7 +40,7 @@ Type for a local conversation. Where supported, **Speak a question** fills the i
 | Make it darker. | The receipt lists two breakfasts. Someone is still chewing in the empty chair. |
 | Less scary. | The hens sentence the mayor to washing up. |
 
-**Story desk** uses authored scenes with your choices. **Studio guide** supplies sound recipes and controls the player. **AI** identifies the model. **+ cue** means Felix started with a supplied opening phrase and the model finished the line. The browser checks drafts for unfinished or repetitive replies before reading them aloud. **Clear chat** resets all five stories. The audio plays keep their original narration.
+**Story desk** uses authored scenes with your choices. **Studio guide** supplies sound recipes and controls the player. **AI** identifies the model. **+ cue** means Felix started with a supplied opening phrase and the model finished the line. The browser checks drafts for unfinished or repetitive replies before reading them aloud. **Clear chat** resets all five stories. The player uses prerecorded performances. “Darker ending” selects B and “Less scary” returns to A. Other chat lines are separate improvisations.
 
 [![Felix remembers the mayor’s name in the next line](demo/felix-1280.webp)](https://harshit-0018.github.io/foley-and-co/#felix)
 
@@ -67,17 +75,17 @@ Type for a local conversation. Where supported, **Speak a question** fills the i
 | Talk to Felix | [Enable local speech](#set-up-conversational-voice) and choose **Talk to Felix** | Local Qwen and Vosk models, a microphone and preferably headphones |
 | Inspect the phone integration | [Run the offline phone checks](PHONE.md#run-the-rehearsal) | A simulated caller. Public phone access is disabled. |
 
-GitHub Pages hosts the listening room with five illustrated scenes, synchronized scripts, optional in-browser recording and five extra clips. Scene narration is prerecorded. The chat labels built-in guidance and generated replies separately. [Frontend build, credits and testing](frontend/README.md). The full studio runs locally for recording, remixing and AI conversations. There is no public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
+GitHub Pages hosts the listening room with five illustrated scenes with two performed endings each, synchronized scripts, optional in-browser recording and five extra clips. Scene narration is prerecorded. The chat labels built-in guidance and generated replies separately. [Frontend build, credits and testing](frontend/README.md). The full studio runs locally for recording, remixing and AI conversations. There is no public number to call. If an MP3 downloads instead of opening in your browser, play the downloaded file.
 
 ### Same recording, five roles
 
-Each scene uses the same three evenly spaced knocks, the same natural treatment and the first scripted ending. **Jump to the knocks** in the listening room to compare the reactions.
+Each scene uses the same three evenly spaced knocks, the same natural treatment and the original A ending in the table. Try the B ending in the listening room. **Jump to the knocks** in the listening room to compare the reactions.
 
 | Genre | Play the scene | Listen for |
 | --- | --- | --- |
-| Mystery | [The Midnight Piano](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/mystery.mp3) | A secret knock from inside a locked piano |
+| Mystery | [The Midnight Piano](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/mystery.mp3) | A brother’s secret knock from inside a locked piano |
 | Comedy | [The Great Egg Heist](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/comedy.mp3) | A jury of hens announcing its verdict |
-| Fantasy | [A Knight in a Teacup](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/fantasy.mp3) | A spoon saluting a very small knight |
+| Fantasy | [A Knight in a Teacup](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/fantasy.mp3) | A knight raising his spoon |
 | Western | [High Noon Express](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/western.mp3) | A station clock coming back to life |
 | Space | [The Moon Has Mail](https://raw.githubusercontent.com/Harshit-0018/foley-and-co/main/demo/space.mp3) | A parcel tapping out a launch code |
 
@@ -434,8 +442,8 @@ Live Twilio validation is pending. Keep the gateway offline until credits and sp
 ## Working on the project
 
 - **Changing a story?** Edit [director.py](director.py), then run `python -m unittest test_director test_phase8`. Check both endings. The same knock should mean something different in each genre.
-- **Refreshing the gallery?** Run `python make_gallery.py` and then `python gallery_check.py` with Playwright and Chromium installed. Keep the five audio files and [caption timings](demo/scenes.js) together.
+- **Refreshing the gallery?** Run `python cuts_check.py` and `python gallery_check.py`. Keep the ten MP3s and [caption timings](demo/scenes.js) together. `python make_gallery.py` exports the older Flite samples to a separate folder.
 - **Changing a phone event?** Run `python phone_preflight.py` with the phone dependencies installed. This uses invented credentials. Keep the live mode disabled.
 - **Reporting a problem?** Include the browser and Python versions, the selected scene, the exact direction and what you heard. Use the built-in knocks to reproduce it without sharing a private recording.
 
-Keep model weights, credentials, phone numbers and personal microphone captures out of commits. The published listening room uses synthetic knocks and local narration.
+Keep model weights, credentials, phone numbers and personal microphone captures out of commits. The published listening room uses studio knocks and a prerecorded AI voice cast. See [audio credits](demo/NOTICE.txt).

@@ -2,11 +2,11 @@
 
 Run `npm ci` and `npm run build` here with Node 22. Commit the generated demo/room.js with source changes. The player and studio tips need no CDN or API key. If the MP3s change, run python peaks.py before building to regenerate waveform data. Keep scenes.js ahead of room.js in the page.
 
-From the repository root run `python -m http.server 8989 --bind 127.0.0.1 --directory demo`. In a second shell run `python remix_check.py` with Playwright Chromium installed. Run `python gallery_check.py` separately for the offline tracks. Publish the contents of demo/ at the Pages root, keeping the MP3s beside index.html.
+From the repository root run `python serve_demo.py`. In a second shell run `python remix_check.py` with Playwright Chromium installed. Run `python gallery_check.py` separately for the offline tracks. Publish the contents of demo/ at the Pages root, keeping the MP3s beside index.html.
 
 ## What happens when you record
 
-After permission, MediaRecorder captures two seconds. The browser stops the mic, trims the lead-in, fits the take to the one-second cue, then mixes a separate WAV for each story. The dialogue and waveform overview are from the original tracks. Restore original releases the temporary audio URLs. Refreshing clears the take. Only the download button saves a copy.
+After permission, MediaRecorder captures two seconds. The browser stops the mic, trims the lead-in, fits the take to the one-second cue, then mixes a separate WAV for each of the ten cuts. The dialogue and waveform overview are from the original tracks. Restore original releases the temporary audio URLs. Refreshing clears the take. Only the download button saves a copy.
 
 ## Design and sources
 

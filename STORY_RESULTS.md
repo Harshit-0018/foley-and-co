@@ -2,6 +2,22 @@
 
 [Try the live chat](https://harshit-0018.github.io/foley-and-co/#felix) · [Architecture](ARCHITECTURE.md#how-felix-answers-in-the-browser) · [Desktop](demo/felix-1280.webp) · [Mobile](demo/felix-375.webp)
 
+## Performed endings
+
+[Phase 10 live build](https://github.com/Harshit-0018/foley-and-co/commit/8e9814ec4efcec0b4f5d5fcef4fadee76241969d) · December 24, 2026
+
+Play **The Great Egg Heist**, then select **B · After dark** and **Hear ending**. The judge’s breakfast becomes a clue about the empty chair. Record two quick taps, pause and tap once more to direct the darker cut. Your sound stays in the mix when switching between endings.
+
+| Test | Observed result |
+| --- | --- |
+| Published page, 375 and 1280 px | Delayed third tap selected B. Switching cuts during playback kept the cue position. Both endings were selectable across five plays. The exported space-dark WAV decoded at 24 kHz. |
+| Chat and playback | “Make it darker” selected B and the playback button reached the matching reveal. “Less scary” restored A. Dictation and read-aloud were simulated. |
+| Audio files | All ten MP3s decoded. Each pair has three shared knocks and different reveal audio. No decoded sample reached full scale. |
+| Local regressions | 94 Python unit tests and 20 JavaScript tests passed. Offline playback passed at 375 and 1280 px. Studio entrance also passed at 320 px. |
+| Phone rehearsal | Signed gateway, one-call pilot, loopback socket and paced audio checks passed with fixtures. No carrier call was made. These tests do not measure end-to-end Twilio latency. |
+
+Run `python cuts_check.py`, `node --test frontend/*.test.mjs`, `python verify.py` and `python phone_preflight.py` after installing their dependencies. With `python serve_demo.py` running in another terminal, run `python remix_check.py`, `python felix_check.py` and `python instant_check.py`. Use the range-capable server for seeking. The browser checks use simulated microphones and viewport sizes. Physical devices, noisy rooms and live phone calls require separate checks.
+
 ## Instant start and saved weights
 
 The [instant-start release](https://github.com/Harshit-0018/foley-and-co/commit/81c0d88fdedcddb53407443e41c24825b8c0ac1d) passed the following checks on GitHub Pages.
@@ -72,7 +88,7 @@ These are authored lines selected by the current scene and conversation state. C
 | Offline player | All five tracks passed at both widths | `python gallery_check.py` |
 | Recording and export | Both widths passed with a synthetic mic and WAV export | `python remix_check.py` |
 
-Use Chromium and Playwright as described in the [browser setup](README.md#browser-regression). For chat and remix tests serve `demo/` with `python -m http.server 8989 --bind 127.0.0.1 --directory demo` in another shell. Set `ROOM_URL` to the published site to exercise Pages. Set `CHECK_MODEL=1` to run the desktop model test. It downloads about 540 MB on a cold load by default. Use `FELIX_MODEL=light` for the 200 MB option.
+Use Chromium and Playwright as described in the [browser setup](README.md#browser-regression). For chat and remix tests serve `demo/` with `python serve_demo.py` in another shell. Set `ROOM_URL` to the published site to exercise Pages. Set `CHECK_MODEL=1` to run the desktop model test. It downloads about 540 MB on a cold load by default. Use `FELIX_MODEL=light` for the 200 MB option.
 
 The tests exercise browser viewports and simulated voice APIs. Physical phone audio, real speech recognition and live phone calls were outside this run. A passing generation test verifies that a response was produced and labeled. It cannot assess whether a joke lands.
 

@@ -11,7 +11,7 @@ const guidance=[
  'Tap a cardboard tube with two fingers. Speed up the rhythm until you can almost see the train pulling in.',
  'Knock on an empty shoebox, then cover it with a towel and try again. Which sounds more like a parcel in orbit?'
 ]
-export default function Felix({i,choose,mix,busy,player,muted,playing}){
+export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,playing}){
  const [native,available]=useState(false),[saved,cache]=useState('')
  const local=useRef(null)
  useEffect(()=>{installed().then(available);return ()=>local.current?.abort()},[])
@@ -43,6 +43,8 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    synth.cancel()
    const line=new SpeechSynthesisUtterance(text)
    line.lang='en-US'
+   line.rate=dark ? .89 : [.95,1.05,1,.93,.98][i]
+   line.pitch=dark ? .92 : 1
    line.voice=synth.getVoices().find(v=>v.localService&&v.lang.startsWith('en'))||null
    line.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))notify('Read-aloud unavailable. Follow the text here.')}
    synth.speak(line)
@@ -121,9 +123,23 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    if(/(how|make|create|sound).*\b(footsteps|walking)\b/i.test(q))return reply('Walk two shoes across a folded towel with your hands. Alternate heel and toe. Leave a long pause right before the door.')
    if(/(how|make|create|sound).*\bwind\b/i.test(q))return reply('Blow gently across an empty bottle. Tilt the neck away as you breathe out, so the gust fades into the distance.')
    if(/^(what did i record|what.*(my cue|my recording)|did you hear)/i.test(q))return reply(mix?'Your take is in all five scenes. I know it’s there, but I can’t hear the recording.':'We’re using the studio knocks. Choose Record your own to replace them.')
+   if(/^(?:play |switch to |give me |try |use )?(?:the )?(?:after dark|original ending|original take|ending [ab])[.!]?$/i.test(q)){
+     const next=/after dark|ending b/i.test(q)
+     direct(next)
+     return reply((next?'After dark':'Original')+' is on the turntable. Press Hear ending to play it with the same cue.')
+   }
+   if(/(rhythm|how did i knock|how were my knocks|my timing)/i.test(q)){
+     if(!mix)return reply('Give me two quick taps, leave a gap, then hit the third. I’ll cue the darker take.')
+     return reply(({held:'You held back that last knock. That little wait makes the room feel much bigger.',regular:'Three clear beats. Try making me wait for the third one next time.',unclear:'I kept your take, but couldn’t separate three taps. Let’s try again on a quiet desk.'})[mix.rhythm])
+   }
    const take=takes.current[i]
    const openFollowUp=(phase==='ready'||native)&&prior.at(-1)?.label==='Felix · AI'&&/^(why|what happens next|go on|continue|and then|then what)\??$/i.test(q)
    const story=!openFollowUp&&take.respond(q)
+   if(story&&/darker|scarier|spookier|creepy|sinister|less scary|lighter|happier/i.test(q)){
+     const next=!/less scary|lighter|happier/i.test(q)
+     direct(next)
+     return add('assistant',(next?scene.alternate:story)+' '+(next?'After dark is ready.':'Try the original take for another twist.'),'Felix · story desk')
+   }
    if(story)return add('assistant',story,'Felix · story desk')
    if(phase!=='ready'&&(!native||phase==='loading')){
      const line=instant(i,q,prior.at(-1)?.content)
@@ -132,7 +148,7 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
    }
    set('thinking')
    pending.current={index:i,q,previous:prior.filter(m=>m.role==='assistant').map(m=>m.content)}
-   const system='You are Felix, a witty radio director speaking to a sound artist. Use one or two short sentences. Build on the last line with a fresh detail. Avoid repeating phrases or explaining the joke. Current scene: '+scene.title+'. '+scene.lines.join(' ')+' You cannot hear audio. Answer directly with a concrete detail. '+take.context()
+   const system='You are Felix, a witty radio director speaking to a sound artist. Use one or two short sentences. Build on the last line with a fresh detail. Avoid repeating phrases or explaining the joke. Current scene: '+scene.title+'. '+[...scene.lines.slice(0,2),dark?scene.alternate:scene.lines[2]].join(' ')+' You cannot hear audio. Answer directly with a concrete detail. '+take.context()
    const context=prior.filter((m,n)=>m.role==='user'?prior[n+1]?.role==='assistant':prior[n-1]?.role==='user')
    const messages=[{role:'system',content:system},...context.map(({role,content})=>({role,content})),{role:'user',content:q}]
    if(phase!=='ready')return useInstalled(messages,pending.current)
@@ -173,7 +189,8 @@ export default function Felix({i,choose,mix,busy,player,muted,playing}){
  <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. What should we hide in this scene?</p>
  {log.map((m,n)=><p key={n}><b>{m.label}{m.engine?' / '+m.engine:''}{m.cued?' + cue':''} · {scenes[m.index].genre}</b>{m.content}</p>)}
  {phase==='thinking'&&<p><b>Felix · AI</b>Thinking…</p>}</div>
- <div className="ideas">{['What’s hidden inside?','Give them a name','What happens next?','Darker ending','Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
+ <div className="ideas">{['What’s hidden inside?','Give them a name','What happens next?',dark?'Less scary':'Darker ending',mix?'How was my timing?':'Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
+ <button disabled={!!busy} onClick={()=>{silence();hear()}}>Hear {dark?'After dark':'the original'} ending</button>
  <form onSubmit={e=>{e.preventDefault();ask(input)}}>
  <input aria-label="Question for Felix" placeholder="Ask Felix…" maxLength={240} value={input} onChange={e=>edit(e.target.value)}/>
  <button disabled={!!locked||!input.trim()}>Send</button></form>

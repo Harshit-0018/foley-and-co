@@ -1,5 +1,5 @@
 """Exercise the listening room against a static server, with a fake mic only."""
-import os, tempfile, wave
+import os, re, tempfile, wave
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 from foley import knocks
@@ -9,7 +9,9 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as api:
     sample=Path(folder)/'desk.wav'
     with wave.open(str(sample),'wb') as out:
         out.setparams((1,2,8000,0,'NONE','NONE'))
-        out.writeframes(knocks()*12)
+        # Keep the same three studio impulses, moving only the final one later.
+        source=knocks()
+        out.writeframes(source[:9600]+bytes(5800)+source[9600:]+bytes(32000))
     proxy=os.getenv('ROOM_PROXY')
     browser=api.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
         proxy={'server':proxy} if proxy else None,
@@ -35,20 +37,35 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as api:
         expect(page.locator('.play')).to_have_attribute('aria-label','Pause')
         page.click('#next')
         expect(page.locator('.play')).to_have_attribute('aria-label','Play')
+        page.click('#jump')
+        page.click('text=B · After dark')
+        page.wait_for_function('document.querySelector("audio").currentTime>=4.5 && !document.querySelector("audio").paused')
+        page.click('text=Hear ending')
+        expect(page.locator('li.active')).to_contain_text('chewing')
+        page.click('text=A · Original')
+        expect(page.locator('li.active')).to_contain_text('toast')
         page.click('#record')
         page.wait_for_selector('text=Restore original',timeout=45000)
+        expect(page.locator('aside')).to_contain_text('pause before your third')
+        expect(page.locator('.cuts button').nth(1)).to_have_attribute('aria-pressed','true')
         for i in range(5):
             page.locator('nav button').nth(i).click()
             page.click('#jump')
             expect(page.locator('li.active')).to_contain_text('Your recording')
             page.wait_for_function('document.querySelector("audio").src.startsWith("blob:") && document.querySelector("audio").duration>10 && !document.querySelector("audio").paused')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            page.click('text=Hear ending')
+            expect(page.locator('li.active')).to_contain_text('Reveal')
+            page.click('text=A · Original')
+            expect(page.locator('[download]')).not_to_have_attribute('download', re.compile('.*-dark.wav'))
+            page.click('text=B · After dark')
         with page.expect_download() as dl:
             page.click('[download]')
+        assert dl.value.suggested_filename=='space-dark.wav'
         with wave.open(str(dl.value.path())) as result:
             assert result.getframerate()==24000 and result.getnframes()>240000
         page.click('text=Restore original')
-        expect(page.locator('audio')).to_have_attribute('src','space.mp3')
+        expect(page.locator('audio')).to_have_attribute('src','space.mp3?v=10')
         assert not errors,errors
         print(width,'remix passed',flush=True)
         page.close()

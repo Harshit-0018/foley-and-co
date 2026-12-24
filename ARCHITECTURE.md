@@ -224,4 +224,23 @@ The [pilot](PHONE.md) binds admission to a configured account, calling number an
 | Does the signed gateway reject mismatches? | `python phone_preflight.py` after installing the phone dependencies |
 | Can a synthetic caller interrupt the model stack? | `python phone_preflight.py --models` after [model setup](README.md#optional-neural-narration-and-phone-simulation) |
 
-To refresh the five comparison tracks, run `python make_gallery.py` in the Python 3.12 project environment with Flite and the FFmpeg MP3 encoder available. This replaces only the five genre MP3s and their transcript data. Run the gallery check again before publishing.
+The legacy Flite generator writes to `demo/legacy-flite/` so it cannot replace the performed cuts. Use `python serve_demo.py` for a local server with media seeking.
+
+## How a pause changes the ending
+
+```mermaid
+flowchart TD
+  Mic["Two-second recording"] --> Onsets["Find separate taps"]
+  Onsets --> Timing{"Longer second gap?"}
+  Timing -->|Yes| B["After dark"]
+  Timing -->|No or unclear| A["Original"]
+  Mic --> Mix["Replace the one-second cue in ten tracks"]
+  Mix --> Play["Play or save selected WAV"]
+  A --> Play
+  B --> Play
+  Manual["Buttons or chat direction"] --> Play
+```
+
+[Rhythm analysis](frontend/rhythm.mjs) uses 10 ms energy windows and requires three separate onsets. The last gap must be at least 350 ms and at least 1.55 times the first. If the recording is ambiguous, Felix keeps the take and offers manual control. No audio leaves the tab for this analysis. This detects timing, not identity or emotion.
+
+[The player](frontend/room.jsx) preserves the playback position on a cut change before the reveal. During the reveal it returns to the start of that line. Both cuts share the same audio through the cue. [Caption data](demo/scenes.js) places the knock slot at 4.53 seconds, reaction at 5.65 and reveal at 10.31. The browser uses the selected cut for captions, playback and export. The narration is produced in advance. Chat read-aloud is a separate browser voice. This path does not place a call.

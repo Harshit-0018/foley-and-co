@@ -1,4 +1,4 @@
-"""Generate the listening room from fixed studio knocks. No microphone or network."""
+"""Generate separate legacy Flite samples from fixed studio knocks. No microphone or network."""
 import json
 import subprocess
 from pathlib import Path
@@ -8,8 +8,8 @@ from studio import compose, speak
 
 
 def build():
-    folder = Path(__file__).resolve().parent / 'demo'
-    folder.mkdir(exist_ok=True)
+    folder = Path(__file__).resolve().parent / 'demo' / 'legacy-flite'
+    folder.mkdir(exist_ok=True,parents=True)
     scenes = []
     for genre, play in PLAYS.items():
         pcm, info = compose(Director(genre), knocks(), speak)

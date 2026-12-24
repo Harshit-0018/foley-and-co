@@ -383,3 +383,8 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
+
+Foley & Co. radio plays, December 2026
+Original scripts. Prerecorded performances generated with OpenAI Sound,
+using an available catalog voice. The same studio knocks are shared across
+all ten cuts. Chat read-aloud uses the visitor's browser voice.
