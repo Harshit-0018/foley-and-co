@@ -1,0 +1,229 @@
+import {analyze,mono,renderCall} from './phoneAudio.mjs'
+import {rehearsal} from './story.mjs'
+import {direction,performance as delivery} from './performance.mjs'
+
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition
+export const hasVoice=!!(Recognition&&window.speechSynthesis&&window.SpeechSynthesisUtterance)
+export const canRecord=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder)
+
+export function createCall(ctx,scenes,index,update,hangup){
+ let id=0,closed=false,rec=null,stream=null,recorder=null,source=null,timer,watchdog,listenLimit
+ let take=null,dark=false,voice=false,muted=false,speaking=false,started=false
+ const desks=scenes.map((_,n)=>rehearsal(n))
+ const valid=n=>n===id&&!closed
+ const show=patch=>{if(!closed)update({index,dark,voice,muted,take:take?.rhythm,choices:desks[index].options(),...patch})}
+ function stopMic(){
+   clearTimeout(listenLimit)
+   const old=rec
+   rec=null
+   old?.abort()
+   if(recorder?.state==='recording')recorder.stop()
+   recorder=null
+   stream?.getTracks().forEach(t=>t.stop())
+   stream=null
+ }
+ function cut(){
+   id++
+   clearTimeout(timer);clearTimeout(watchdog)
+   stopMic()
+   if(source){source.onended=null;source.stop();source=null}
+   if(speaking){speaking=false;window.speechSynthesis?.cancel()}
+   return id
+ }
+ function tone(freq,delay,length){
+   const osc=ctx.createOscillator(),level=ctx.createGain(),at=ctx.currentTime+delay
+   osc.frequency.value=freq
+   level.gain.setValueAtTime(0,at)
+   level.gain.linearRampToValueAtTime(.055,at+.02)
+   level.gain.linearRampToValueAtTime(0,at+length)
+   osc.connect(level).connect(ctx.destination)
+   osc.start(at);osc.stop(at+length)
+   return osc
+ }
+ let bells=[]
+ function ring(){
+   if(started||closed)return
+   bells=[tone(440,0,.36),tone(480,0,.36),tone(440,.48,.36),tone(480,.48,.36)]
+   timer=setTimeout(ring,3200)
+ }
+ function stopRing(){bells.forEach(b=>b.stop());bells=[]}
+ function idle(message){
+   cut()
+   show({status:'Ready',listening:false,line:message})
+ }
+ function listen(n){
+   if(!valid(n)||!voice||muted||rec)return
+   try{
+     const r=new Recognition()
+     rec=r
+     r.lang='en-US';r.interimResults=false;r.continuous=false
+     const current=()=>valid(n)&&rec===r
+     r.onresult=e=>{
+       if(!current())return
+       const q=e.results[0][0].transcript.trim()
+       if(q)command(q)
+     }
+     r.onerror=e=>{
+       if(!current())return
+       if(e.error!=='no-speech'){
+         voice=false;rec=null
+         show({listening:false,notice:'Voice unavailable. Use the buttons or type a direction.'})
+       }
+     }
+     r.onend=()=>{
+       if(!current())return
+       rec=null
+       show({listening:false})
+       if(!speaking&&!source)show({status:'Ready',notice:'No direction caught. Tap Talk to try again.'})
+     }
+     r.start()
+     listenLimit=setTimeout(()=>{
+       if(current()){
+         stopMic()
+         show({listening:false,notice:'Listening paused. Tap Talk when ready.'})
+       }
+     },22000)
+     show({listening:true})
+   }catch{
+     rec=null;voice=false
+     show({listening:false,notice:'Speech input unavailable. Use the buttons or type.'})
+   }
+ }
+ function ready(n){
+   if(!valid(n))return
+   stopMic()
+   show({status:'Ready',listening:false})
+   timer=setTimeout(()=>listen(n),300)
+ }
+ function say(line,after){
+   const n=cut()
+   show({line,status:'Felix speaking',notice:'',listening:false})
+   if(!voice||muted){show({status:'Ready'});return}
+   const done=()=>{
+     if(!valid(n)||!speaking)return
+     speaking=false;clearTimeout(watchdog)
+     if(after)after()
+     else ready(n)
+   }
+   try{
+     const u=new SpeechSynthesisUtterance(line)
+     const style=delivery(index,'',dark)
+     u.lang='en-US';u.rate=style.rate;u.pitch=style.pitch
+     u.onend=done
+     u.onerror=()=>{if(valid(n)){voice=false;idle(line);show({notice:'Read-aloud unavailable. Use the controls below.'})}}
+     speaking=true
+     watchdog=setTimeout(()=>{if(valid(n))idle('Speech timed out. Try Talk or use the buttons.')},24000)
+     speechSynthesis.speak(u)
+     if(!after&&valid(n)&&speaking)listen(n)
+   }catch{voice=false;idle(line)}
+ }
+ async function play(){
+   const n=cut(),scene=scenes[index]
+   show({status:'Cueing',line:scene.title+' · '+(dark?'After dark':'Original'),notice:'',listening:false})
+   try{
+     const res=await fetch(scene.genre+(dark?'-dark':'')+'.mp3?v=10')
+     if(!valid(n))return
+     if(!res.ok)throw Error()
+     const samples=await mono(await res.arrayBuffer())
+     if(!valid(n))return
+     const node=ctx.createBufferSource()
+     node.buffer=renderCall(ctx,samples,take,scene.times[1])
+     source=node
+     node.connect(ctx.destination)
+     node.onended=()=>{
+       if(!valid(n))return
+       source=null
+       say(desks[index].respond('Follow the knocks',take?.rhythm))
+     }
+     node.start()
+     show({status:'On air',line:(take?'Your knocks':'Studio knocks')+' · '+scene.title+' · '+(dark?'After dark':'Original')})
+     listen(n)
+   }catch{if(valid(n))idle('Couldn’t load the scene. Tap Replay to retry.')}
+ }
+ async function record(){
+   if(muted||!canRecord)return
+   const n=cut()
+   show({status:'Microphone',line:'Allow microphone access. Knock three times after the beep.',listening:false,notice:''})
+   try{
+     watchdog=setTimeout(()=>{if(valid(n))idle('Microphone timed out. Tap Record knocks to retry.')},20000)
+     const input=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false}})
+     if(!valid(n)){input.getTracks().forEach(t=>t.stop());return}
+     clearTimeout(watchdog)
+     stream=input
+     const chunks=[],r=new MediaRecorder(stream)
+     recorder=r
+     r.ondataavailable=e=>{if(valid(n))chunks.push(e.data)}
+     r.onerror=()=>{if(valid(n))idle('Recording failed. Try again or use studio knocks.')}
+     r.onstop=async()=>{
+       if(!valid(n))return
+       stopMic()
+       show({status:'Mixing',line:'Checking the timing of your knocks…'})
+       try{
+         const samples=await mono(await new Blob(chunks,{type:r.mimeType}).arrayBuffer())
+         if(!valid(n))return
+         take=analyze(samples)
+         dark=take.rhythm==='held'
+         const text={held:'That pause before the third knock just turned the lights out. After dark.',regular:'Three even beats. Here comes your original cut.',unclear:'I kept your sound. I couldn’t separate three taps, so let’s use the original.'}[take.rhythm]
+         if(voice)say(text,play)
+         else play()
+       }catch(e){if(valid(n))idle(e.message.startsWith('Too quiet')?e.message:'Try another recording or use studio knocks.')}
+     }
+     tone(780,0,.12)
+     timer=setTimeout(()=>{
+       if(!valid(n))return
+       try{
+         r.start()
+         show({status:'Recording',line:'Knock three times now.'})
+         timer=setTimeout(()=>{if(valid(n))stopMic()},2000)
+       }catch{idle('Couldn’t start recording. Try studio knocks.')}
+     },220)
+   }catch{if(valid(n))idle('Microphone unavailable. Tap Studio knocks to play without recording.')}
+ }
+ function command(raw){
+   if(closed||!started||!raw.trim())return
+   const desk=desks[index]
+   const q=direction(raw.slice(0,180),desk.options())
+   show({heard:raw,notice:''})
+   if(/^(hang up|end call|goodbye)$/i.test(q))return hangup()
+   if(/^(stop|pause|cut|hold on)$/i.test(q)){
+     idle('Cut. Give me a new direction.')
+     ready(id)
+     return
+   }
+   if(/^mute( mic)?$/i.test(q))return mute()
+   if(/^(record|record again|record knocks|my knocks)$/i.test(q)){
+     if(!canRecord||muted)return idle('Recording unavailable. Try studio knocks or unmute the microphone.')
+     return record()
+   }
+   if(/^(erase|erase take|erase my take)$/i.test(q)){
+     take=null;dark=false
+     return say('Your take is erased. Say replay for the studio knocks.')
+   }
+   if(/^(studio knocks|use yours)$/i.test(q)){take=null;dark=false;return play()}
+   if(/^(play|replay|play again|play it again|play the scene)$/i.test(q))return play()
+   if(/^(after dark|darker ending|make it darker|original|original ending|less scary)$/i.test(q)){
+     dark=!/original|less scary/i.test(q);return play()
+   }
+   const target=scenes.findIndex(s=>new RegExp('^(?:(?:switch to|play|try|change to) )?'+s.genre+'$','i').test(q))
+   if(target>=0){index=target;return play()}
+   say(desk.respond(q,take?.rhythm)||'Give me a cue. Say replay, switch to comedy, or follow the knocks.')
+ }
+ function mute(){
+   muted=!muted
+   if(muted&&source){stopMic();show({listening:false,notice:'Microphone muted.'});return}
+   if(!muted&&source){show({notice:''});listen(id);return}
+   idle(muted?'Microphone muted. The controls still work.':'Microphone available. Tap Talk or Record knocks.')
+ }
+ return {
+   ring,command,mute,record,
+   answer(withVoice){
+     if(started)return
+     started=true;stopRing();cut();voice=withVoice
+     show({started:Date.now()})
+     if(voice)say('Felix here. You’re my sound artist. After the beep, knock three times. Wait before the last knock for a darker ending.',record)
+     else idle('Felix here. Record three knocks or try the studio take. Delay the third knock for After dark.')
+   },
+   talk(){if(!muted&&hasVoice){voice=true;idle('Your turn. Try “switch to space” or “replay”.');listen(id)}},
+   close(){closed=true;cut();stopRing();take=null;ctx.close().catch(()=>{})}
+ }
+}

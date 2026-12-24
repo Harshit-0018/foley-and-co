@@ -1,3 +1,4 @@
+import Call from './Call'
 import Felix from "./Felix"
 import {useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -11,6 +12,7 @@ const clock=t=>'0:'+String(Math.floor(t)).padStart(2,'0')
 const paths={play:'M6 3L21 12 6 21Z',pause:'M5 3h5v18H5ZM14 3h5v18h-5Z',next:'M4 5l11 7-11 7ZM16 5h3v14h-3Z',prev:'M20 5L9 12l11 7ZM8 5H5v14h3Z',sound:'M2 9H6L12 4V20L6 15H2ZM15 8Q19 12 15 16L16 18Q22 12 16 6ZM19 4Q26 12 19 20L18 18Q23 12 18 6Z',mute:'M2 9H6L12 4V20L6 15H2ZM15 8L22 15 21 16 14 9ZM21 8L14 15 15 16 22 9Z'}
 function Icon({name}){return <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d={paths[name]}/></svg>}
 function Room(){
+ const [calling,call]=useState(false)
  const [i,select]=useState(0), [time,tick]=useState(0), [playing,run]=useState(false),[muted,mute]=useState(false)
  const [mix,setMix]=useState(null),[busy,status]=useState(''),[error,warn]=useState('')
  const player=useRef(null),dialog=useRef(null)
@@ -46,7 +48,7 @@ function Room(){
  useEffect(()=>()=>mix?.urls.forEach(url=>URL.revokeObjectURL(url)),[mix])
  useEffect(()=>{
    function key(e){
-     if(e.metaKey||e.ctrlKey||e.altKey||busy||dialog.current.open||e.target.tagName==='INPUT')return
+     if(calling||e.metaKey||e.ctrlKey||e.altKey||busy||dialog.current.open||e.target.tagName==='INPUT')return
      const actions={' ':toggle,k:()=>play(times[1]),m:()=>mute(!muted),ArrowRight:()=>choose(i+1),ArrowLeft:()=>choose(i-1),'?':()=>dialog.current.showModal()}
      if(e.key===' '&&e.target.closest('a,button,summary'))return
      if(actions[e.key]){e.preventDefault();actions[e.key]()}
@@ -69,6 +71,7 @@ function Room(){
  <button onClick={()=>dialog.current.showModal()}>Shortcuts <kbd>?</kbd></button>
  <a href="https://github.com/Harshit-0018/foley-and-co">GitHub</a></header>
  <main>
+ <Call i={i} disabled={!!busy} onOpen={()=>{player.current.pause();call(true)}} onClose={()=>call(false)}/>
  <section className="deck">
  <div className="album"><div className={'disc '+(playing?'spin':'')}/><div className="print"><Sleeve i={i}/></div></div>
  <div className="desk">
@@ -106,7 +109,7 @@ function Room(){
  {mix&&<button disabled={!!busy} onClick={()=>{choose(i);change(false);setMix(null)}}>Restore original</button>}
  <p>Audio stays in this tab. No upload.</p></aside></section>
  <output role="status">{error||busy}</output>
- <Felix playCut={()=>play(0)} hear={()=>play(times[3])} direct={direct} dark={dark} i={i} choose={choose} mix={mix} player={player} busy={busy} muted={muted} playing={playing}/>
+ <Felix suspended={calling} playCut={()=>play(0)} hear={()=>play(times[3])} direct={direct} dark={dark} i={i} choose={choose} mix={mix} player={player} busy={busy} muted={muted} playing={playing}/>
  <details><summary>More recordings from the studio</summary>
  <a href="three-knocks.mp3">35-second reel</a><a href="midnight.mp3">Piano with echo</a>
  <a href="felix.mp3">Making rain</a><a href="ai-375.mp3">Red umbrella</a><a href="ai-1280.mp3">Singing key</a></details>

@@ -1,0 +1,96 @@
+import {useEffect,useRef,useState} from 'react'
+import {createCall,canRecord,hasVoice} from './callSession.mjs'
+
+function receiver(){
+ return <svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23" fill="currentColor"><path d="M4 2h4l2 6-3 2q2 5 7 7l2-3 6 2v4q0 2-3 2C10 22 2 14 2 5q0-3 2-3Z"/></svg>
+}
+function Clock({start}){
+ const [seconds,tick]=useState(0)
+ useEffect(()=>{
+   const timer=setInterval(()=>tick(Math.floor((Date.now()-start)/1000)),1000)
+   return ()=>clearInterval(timer)
+ },[start])
+ return <span>{[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':')}</span>
+}
+export default function Call({i,onOpen,onClose,disabled}){
+ const modal=useRef(),session=useRef(),opener=useRef()
+ const [view,set]=useState({index:i}),[input,edit]=useState('')
+ const {index,started,status,muted,listening,choices,line,notice,take,voice}=view
+ function end(){
+   session.current?.close()
+   session.current=null
+   modal.current.close()
+   set({index:i});edit('');onClose()
+   opener.current.focus()
+ }
+ useEffect(()=>{
+   const hide=()=>{if(document.hidden&&session.current)end()}
+   document.addEventListener('visibilitychange',hide)
+   window.addEventListener('pagehide',hide)
+   return ()=>{
+     document.removeEventListener('visibilitychange',hide)
+     window.removeEventListener('pagehide',hide)
+     session.current?.close()
+   }
+ },[])
+ useEffect(()=>{if(view.open)modal.current.showModal()},[view.open])
+ async function open(){
+   onOpen()
+   set({index:i,open:true})
+   try{
+     const ctx=new AudioContext()
+     const call=createCall(ctx,scenes,i,patch=>set(v=>({...v,...patch})),end)
+     session.current=call
+     await ctx.resume()
+     if(session.current===call)call.ring()
+   }catch{if(modal.current)set({index:i,open:true,error:true})}
+ }
+ const send=q=>session.current?.command(q)
+ return <>
+ <div className="callBanner">
+   <div><small>Browser call simulator</small><span>Give Felix three knocks. Hear them change the ending.</span></div>
+   <button ref={opener} disabled={disabled} onClick={open}>{receiver()} Call Felix</button>
+ </div>
+ {view.open&&<dialog className="phone" ref={modal} aria-labelledby="caller" onCancel={e=>{e.preventDefault();end()}}>
+   <div className="callMeta"><small>Browser simulation</small>{started?<Clock start={started}/>:<small>Incoming call</small>}</div>
+   <div className={'receiver '+(started?'connected':'ringing')}>{receiver()}</div>
+   <h2 id="caller">Felix</h2>
+   <div className="callTitle">{scenes[index].title} · {scenes[index].genre}</div>
+   {!started?<>{view.error?<p>Audio unavailable. Please try a browser with Web Audio.</p>:<>
+    <p>No phone number or Twilio call. This rehearsal runs in your browser.</p>
+    {hasVoice&&canRecord&&<>
+     <button className="answer" onClick={()=>session.current.answer(true)}>Answer with voice</button>
+     <p className="callFine">Use headphones. Voice mode records two seconds of knocks after the beep, then listens for directions during playback and replies. Browser speech services may process audio online.</p>
+    </>}
+    {(!hasVoice||!canRecord)&&<p className="callFine">Hands-free voice is unavailable in this browser. Use the controls below.</p>}
+    <button onClick={()=>session.current.answer(false)}>Use buttons only</button>
+    <p className="callFine">No microphone until you choose to record. The take stays in this tab and is discarded on hang-up.</p>
+   </>}<button className="hang" onClick={end}>Decline</button></>:<>
+    <div className="callScript" aria-live="polite">
+     <small>{status}{listening?' · Listening':''}{muted?' · Mic muted':''}</small>
+     <p>{line}</p>
+     {notice&&<div>{notice}</div>}
+    </div>
+    {take&&<small className="takeLabel">{({held:'Delayed third tap',regular:'Three even taps',unclear:'Timing unclear'})[take]} · Take saved in call</small>}
+    <div className="callActions">
+     <button disabled={muted||!canRecord} onClick={()=>session.current.record()}>{take?'Record again':'Record knocks'}</button>
+     <button onClick={()=>send(take?'Erase take':'Studio knocks')}>{take?'Erase take':'Studio knocks'}</button>
+     <button onClick={()=>send('Replay')}>Replay</button>
+     <button onClick={()=>send(view.dark?'Original':'After dark')}>{view.dark?'Original':'After dark'}</button>
+    </div>
+    <div className="callIdeas">{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
+    <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
+     <input aria-label="Direct the call" value={input} placeholder="Try “switch to space”" maxLength={180} onChange={e=>edit(e.target.value)}/>
+     <button disabled={!input.trim()}>Send</button>
+    </form>
+    <p className="callFine">{voice?'Say “replay”, “record again” or “hang up”.':'Scene audio · 8 kHz μ-law. Type or tap to direct.'}</p>
+    <div className="callControls">
+     <button disabled={!canRecord&&!voice} aria-pressed={muted} onClick={()=>session.current.mute()}>{muted?'Unmute mic':'Mute mic'}</button>
+     {hasVoice&&voice&&<button disabled={muted} onClick={()=>session.current.talk()}>Talk</button>}
+     <button onClick={()=>send('Cut')}>Cut</button>
+     <button className="hang" onClick={end}>End call</button>
+    </div>
+   </>}
+ </dialog>}
+ </>
+}
