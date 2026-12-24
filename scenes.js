@@ -3,75 +3,80 @@ const scenes = [
     "genre": "mystery",
     "title": "The Midnight Piano",
     "lines": [
-      "Midnight. I locked the piano. Then I heard this from inside.",
-      "Three beats. That was our secret knock.",
-      "I lifted the lid. A tiny hand passed me the key I was still holding."
+      "At midnight, I locked the piano. Then, from inside\u2026",
+      "Our secret knock. Nobody knew it but my brother.",
+      "I lifted the lid. There was his hand, holding the key I still had in mine."
     ],
     "times": [
       0,
-      4.405625,
-      5.805624999999999,
-      9.177375
-    ]
+      4.53,
+      5.65,
+      10.31
+    ],
+    "alternate": "I opened the lid. My brother was playing our duet, ten years after his funeral."
   },
   {
     "genre": "comedy",
     "title": "The Great Egg Heist",
     "lines": [
-      "The mayor called the court to order. Who stole the eggs?",
-      "Three beats. The jury of hens had a verdict.",
-      "A hen handed him a receipt. He had eaten the evidence for breakfast."
+      "Order in the court! Who stole the eggs?",
+      "The jury of hens has reached a verdict.",
+      "Guilty. The mayor stood up to protest. A bit of toast fell out of his hat."
     ],
     "times": [
       0,
-      3.888375,
-      5.288375,
-      8.772125
-    ]
+      4.53,
+      5.65,
+      10.31
+    ],
+    "alternate": "The receipt listed two breakfasts. The chair beside the mayor was empty. Someone was still chewing."
   },
   {
     "genre": "fantasy",
     "title": "A Knight in a Teacup",
     "lines": [
-      "The dragon took a sip. Something in the teacup fought back.",
-      "Three beats. The spoon saluted.",
-      "Out climbed a knight, demanding a rematch. The dragon offered him a biscuit."
+      "The dragon took a sip. His tea fought back.",
+      "A knight in the teacup raised his spoon.",
+      "A rematch, he cried! The dragon dipped a biscuit. The knight climbed aboard."
     ],
     "times": [
       0,
-      4.01475,
-      5.41475,
-      8.31025
-    ]
+      4.53,
+      5.65,
+      10.31
+    ],
+    "alternate": "The dragon stopped smiling. A hundred other teacups started to rattle."
   },
   {
     "genre": "western",
     "title": "High Noon Express",
     "lines": [
-      "The last train left town ten years ago. At noon, the empty tracks began to sing.",
-      "Three beats. The station clock started again.",
-      "The conductor stepped out of the dust. He was ten years late, to the minute."
+      "Ten years since the last train. Today, the rails began to sing.",
+      "Three clicks. The station clock started again.",
+      "The conductor tipped his hat. Sorry, folks. We hit a little traffic back in nineteen ten."
     ],
     "times": [
       0,
-      5.9076249999999995,
-      7.307625,
-      11.008125
-    ]
+      4.53,
+      5.65,
+      10.31
+    ],
+    "alternate": "I checked the date on my ticket. Ten more years until the day I was born."
   },
   {
     "genre": "space",
     "title": "The Moon Has Mail",
     "lines": [
-      "A parcel arrived from the far side of the moon. It wanted out.",
-      "Three beats. The parcel knew my launch code.",
-      "Inside was the missing half of the moon. The postage was astronomical."
+      "A parcel from the far side of the moon. It wanted out.",
+      "Wait a minute. That\u2019s my launch code.",
+      "Inside, half the moon. And a note. Please return before high tide."
     ],
     "times": [
       0,
-      4.151375,
-      5.551375,
-      9.040875
-    ]
+      4.53,
+      5.65,
+      10.31
+    ],
+    "alternate": "I peeled off the stamp. Behind it was a tiny window, looking right back at me."
   }
 ];
