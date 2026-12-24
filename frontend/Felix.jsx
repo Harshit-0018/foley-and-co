@@ -1,3 +1,4 @@
+import {direction,performance as delivery,playScore} from './performance.mjs'
 import {instant,installed,options} from './instant.mjs'
 import {clearModels} from '../demo/model-cache.js'
 import {rehearsal,review} from './story.mjs'
@@ -20,41 +21,62 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
  const [log,show]=useState([]),[voice,talk]=useState(false)
  const [listening,listen]=useState(false),[note,notify]=useState('')
  const worker=useRef(),timer=useRef(),mic=useRef(),history=useRef([]),box=useRef(),audible=useRef(false)
+ const [effects,setEffects]=useState(false)
+ const audio=useRef(null),cutMusic=useRef(null),speechTimer=useRef(),switching=useRef(null)
  const locked=busy||listening||phase==='thinking'
  const scene=scenes[i]
  const takes=useRef(null),pending=useRef(null),current=useRef(i)
  if(!takes.current)takes.current=scenes.map((_,n)=>rehearsal(n))
  current.current=i
  useEffect(()=>{
-   silence()
+   if(switching.current!==i)silence()
+   switching.current=null
    if(pending.current&&pending.current.index!==i)stop('Scene changed. Enable AI again for open questions.')
  },[i])
  useEffect(()=>{if(location.hash==='#felix')document.getElementById('felix').scrollIntoView()},[])
  audible.current=voice&&!muted&&!playing&&!busy&&!listening
  function silence(){
-   if(mic.current){mic.current.abort();mic.current=null;listen(false)}
+   cutMusic.current?.();cutMusic.current=null
+   clearTimeout(speechTimer.current)
+   if(mic.current){const r=mic.current;mic.current=null;listen(false);r.abort()}
    window.speechSynthesis?.cancel()
  }
- useEffect(()=>{if(playing||busy||muted||!voice)silence()},[playing,busy,muted,voice])
- useEffect(()=>()=>{silence();clearTimeout(timer.current);worker.current?.terminate()},[])
+ useEffect(()=>{if(playing||busy||muted)silence()},[playing,busy,muted])
+ useEffect(()=>()=>{silence();audio.current?.close();clearTimeout(timer.current);worker.current?.terminate()},[])
  useEffect(()=>{box.current.scrollTop=box.current.scrollHeight},[log])
- function say(text){
-   if(!audible.current||!window.speechSynthesis)return
+ async function toggleScore(){
+   if(effects){cutMusic.current?.();setEffects(false);return}
+   try{
+     audio.current??=new AudioContext()
+     await audio.current.resume()
+     setEffects(true);notify('')
+   }catch{notify('Music unavailable. You can still use the story desk.')}
+ }
+ function say(text,index,label){
+   const question=history.current.at(-2)?.content||''
+   const score=delivery(index,question,dark)
+   const music=effects&&audio.current?.state==='running'&&!muted&&!busy&&player.current.paused&&label!=='Felix · studio guide'
+   if(music){
+     cutMusic.current?.()
+     cutMusic.current=playScore(audio.current,score)
+   }
+   if(!voice||muted||busy||!player.current.paused||!window.speechSynthesis)return
    const synth=window.speechSynthesis
    synth.cancel()
    const line=new SpeechSynthesisUtterance(text)
    line.lang='en-US'
-   line.rate=dark ? .89 : [.95,1.05,1,.93,.98][i]
-   line.pitch=dark ? .92 : 1
+   line.rate=score.rate
+   line.pitch=score.pitch
    line.voice=synth.getVoices().find(v=>v.localService&&v.lang.startsWith('en'))||null
    line.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))notify('Read-aloud unavailable. Follow the text here.')}
-   synth.speak(line)
+   if(music)speechTimer.current=setTimeout(()=>{if(audible.current)synth.speak(line)},score.times[2]*1000+130)
+   else synth.speak(line)
  }
  function add(role,text,label,index=current.current,cued=false,engine=''){
    const entry={role,content:text,label,index,cued,engine:engine||(label==='Felix · AI'?(model==='light'?'SmolLM2':'Qwen2.5'):null)}
    history.current=[...history.current.slice(-11),entry]
    show(history.current)
-   if(role==='assistant')say(text)
+   if(role==='assistant')say(text,index,label)
  }
  function stop(message=''){
    local.current?.abort();local.current=null
@@ -115,16 +137,21 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
    }catch{finish('')}finally{session?.destroy?.()}
  }
  function ask(raw){
-   const q=raw.trim().slice(0,240)
+   const q=direction(raw.slice(0,240),takes.current[i].options())
    if(!q||locked)return
    silence();player.current.pause();edit('');notify('')
    if(/^(stop|cut|pause|hold on)[.!]?$/i.test(q)){notify('Cut. Ready for your next direction.');return}
+   if(/^(?:play|hear|replay) (?:the )?ending$/i.test(q)){if(muted)notify('The player is muted.');hear();return}
+   if(/^(?:repeat|say that again|repeat that)$/i.test(q)){
+     const previous=history.current.findLast(m=>m.index===i&&m.role==='assistant')
+     if(previous){add('user',q,'You');return add('assistant',previous.content,previous.label,i,previous.cued,previous.engine)}
+   }
    const target=scenes.findIndex(s=>new RegExp('\\b'+s.genre+'\\b','i').test(q))
    const reply=t=>add('assistant',t,'Felix · studio guide')
    const prior=history.current.filter(m=>m.index===i).slice(-6)
    add('user',q,'You')
    if(target>=0&&(/^(switch|change|try|select|go|play|take|let.s|show|make)/i.test(q)||q.toLowerCase()===scenes[target].genre)){
-     choose(target);return add('assistant','Cue '+scenes[target].title+'. '+guidance[target],'Felix · studio guide',target)
+     switching.current=target!==i?target:null;choose(target);return add('assistant','Cue '+scenes[target].title+'. '+guidance[target],'Felix · studio guide',target)
    }
    if(/^(give me a )?(sound tip|studio tip|help me with this scene)/i.test(q))return reply(guidance[i])
    if(/(how|make|create|sound).*\brain\b/i.test(q))return reply('Tilt a tray of dry rice very slowly. That’s our drizzle. Now tap the rim with two fingers for the first heavy drops.')
@@ -164,15 +191,22 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
    worker.current.postMessage({genre:scene.genre,messages})
    timer.current=setTimeout(()=>recover('The model timed out. Back to the story desk.'),45000)
  }
- function dictate(){
+ function dictate(send=false){
    silence();player.current.pause();notify('')
    try{
      const r=new Recognition()
      mic.current=r;r.lang='en-US';r.maxAlternatives=1
-     r.onresult=e=>{if(mic.current!==r)return;mic.current=null;listen(false);edit(e.results[0][0].transcript.slice(0,240));notify('Check the transcript, then press Send.')}
+     r.onresult=e=>{
+       if(mic.current!==r||current.current!==i)return
+       mic.current=null;listen(false)
+       const words=e.results[0][0].transcript.trim().slice(0,240)
+       if(!words)return notify('Try speaking again or type instead.')
+       if(send)ask(words)
+       else{edit(words);notify('Check the transcript, then press Send.')}
+     }
      r.onerror=()=>{if(mic.current===r)notify('Couldn’t hear you. Check microphone permission or type instead.')}
-     r.onend=()=>{if(mic.current===r){mic.current=null;listen(false)}}
-     listen(true);r.start()
+     r.onend=()=>{if(mic.current===r){mic.current=null;listen(false);notify(n=>n.startsWith('Listening')?'No words caught. Try again.':n)}}
+     listen(true);notify('Listening for one direction…');r.start()
    }catch{silence();notify('Voice input unavailable. Type your question instead.')}
  }
  return <section id="felix" aria-label="Talk to Felix">
@@ -192,19 +226,23 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
  <p className="fine">{({saved:'Weights saved in this browser.',reused:'Loaded saved weights.',temporary:'Storage unavailable. This session only.'})[saved]}</p>
  </details>
  <p role="status">{progress||note}</p>
- {window.speechSynthesis&&<label><input type="checkbox" checked={voice} onChange={e=>talk(e.target.checked)}/> Read replies aloud</label>}
+ {window.speechSynthesis&&<label><input type="checkbox" checked={voice} onChange={e=>{if(!e.target.checked)silence();talk(e.target.checked)}}/> Read replies aloud</label>}
+ {window.AudioContext&&<div><button aria-pressed={effects} onClick={toggleScore}>Scene music · {effects?'On':'Off'}</button></div>}
+ <p className="fine">Music adds a short three-note cue to story replies. It stays out of your exported recording.</p>
  <p className="fine">Browser voice services may process speech or text online. For local conversation, type and leave read-aloud off. Felix uses text and tap timing. Your recording stays here.</p></div>
  <div className="chat">
  <div className="log" role="log" ref={box}><p><b>Felix · studio guide</b>We’re rehearsing {scene.title}. What should we hide in this scene?</p>
  {log.map((m,n)=><p key={n}><b>{m.label}{m.engine?' / '+m.engine:''}{m.cued?' + cue':''} · {scenes[m.index].genre}</b>{m.content}</p>)}
  {phase==='thinking'&&<p><b>Felix · AI</b>Thinking…</p>}</div>
  <div className="ideas">{[...takes.current[i].options(),'What’s hidden inside?','Give them a name','What happens next?',dark?'Less scary':'Darker ending',mix?'How was my timing?':'Sound tip','Switch to '+scenes[(i+1)%5].genre].map(q=><button key={q} disabled={!!locked} onClick={()=>ask(q)}>{q}</button>)}</div>
- {(voice||phase==='thinking')&&<button onClick={()=>{silence();if(phase==='thinking')stop('Reply stopped. Give me a new direction.')}}>Cut!</button>}
+ {(voice||effects||phase==='thinking')&&<button onClick={()=>{silence();if(phase==='thinking')stop('Reply stopped. Give me a new direction.')}}>Cut!</button>}
  <button disabled={!!busy} onClick={()=>{silence();if(phase==='thinking')stop();hear()}}>Hear {dark?'After dark':'the original'} ending</button>
  <form onSubmit={e=>{e.preventDefault();ask(input)}}>
  <input aria-label="Question for Felix" placeholder="Ask Felix…" maxLength={240} value={input} onChange={e=>edit(e.target.value)}/>
  <button disabled={!!locked||!input.trim()}>Send</button></form>
- {Recognition&&<button disabled={!!busy||phase==='thinking'} onClick={listening?silence:dictate}>{listening?'Stop listening':'Speak a question'}</button>}
+ {Recognition&&<button disabled={!!busy||phase==='thinking'} onClick={listening?()=>{silence();notify('')}:()=>dictate()}>{listening?'Stop listening':'Speak a question'}</button>}
+ {Recognition&&!listening&&<button disabled={!!busy||phase==='thinking'} onClick={()=>dictate(true)}>Speak &amp; send</button>}
+ <p className="fine">{Recognition?'Speak & send takes one direction immediately. ':''}Try “Felix, follow the knocks”, “second choice” or “play the ending”.</p>
  <button onClick={()=>{silence();if(phase==='thinking')stop();history.current=[];takes.current=scenes.map((_,n)=>rehearsal(n));show([]);edit('');notify('')}}>Clear chat</button>
  </div></section>
 }
