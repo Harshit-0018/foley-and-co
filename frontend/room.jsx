@@ -106,7 +106,7 @@ function Room(){
  {mix&&<button disabled={!!busy} onClick={()=>{choose(i);change(false);setMix(null)}}>Restore original</button>}
  <p>Audio stays in this tab. No upload.</p></aside></section>
  <output role="status">{error||busy}</output>
- <Felix hear={()=>play(times[3])} direct={direct} dark={dark} i={i} choose={choose} mix={mix} player={player} busy={busy} muted={muted} playing={playing}/>
+ <Felix playCut={()=>play(0)} hear={()=>play(times[3])} direct={direct} dark={dark} i={i} choose={choose} mix={mix} player={player} busy={busy} muted={muted} playing={playing}/>
  <details><summary>More recordings from the studio</summary>
  <a href="three-knocks.mp3">35-second reel</a><a href="midnight.mp3">Piano with echo</a>
  <a href="felix.mp3">Making rain</a><a href="ai-375.mp3">Red umbrella</a><a href="ai-1280.mp3">Singing key</a></details>

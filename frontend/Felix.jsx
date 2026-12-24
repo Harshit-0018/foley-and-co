@@ -1,3 +1,4 @@
+import Guide from './Guide'
 import {direction,performance as delivery,playScore} from './performance.mjs'
 import {instant,installed,options} from './instant.mjs'
 import {clearModels} from '../demo/model-cache.js'
@@ -12,7 +13,9 @@ const guidance=[
  'Tap a cardboard tube with two fingers. Speed up the rhythm until you can almost see the train pulling in.',
  'Knock on an empty shoebox, then cover it with a towel and try again. Which sounds more like a parcel in orbit?'
 ]
-export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,playing}){
+export default function Felix({playCut,hear,direct,dark,i,choose,mix,busy,player,muted,playing}){
+ const [guided,guide]=useState(false)
+ useEffect(()=>guide(false),[i,busy,mix])
  const [native,available]=useState(false),[saved,cache]=useState('')
  const local=useRef(null)
  useEffect(()=>{installed().then(available);return ()=>local.current?.abort()},[])
@@ -43,7 +46,7 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
  }
  useEffect(()=>{if(playing||busy||muted)silence()},[playing,busy,muted])
  useEffect(()=>()=>{silence();audio.current?.close();clearTimeout(timer.current);worker.current?.terminate()},[])
- useEffect(()=>{box.current.scrollTop=box.current.scrollHeight},[log])
+ useEffect(()=>{if(box.current)box.current.scrollTop=box.current.scrollHeight},[log,guided])
  async function toggleScore(){
    if(effects){cutMusic.current?.();setEffects(false);return}
    try{
@@ -209,9 +212,14 @@ export default function Felix({hear,direct,dark,i,choose,mix,busy,player,muted,p
      listen(true);notify('Listening for one direction…');r.start()
    }catch{silence();notify('Voice input unavailable. Type your question instead.')}
  }
+ if(guided&&!busy)return <Guide key={i} i={i} mix={mix} player={player} play={playCut} direct={direct}
+   playing={playing} muted={muted} dark={dark} exit={()=>guide(false)}/>
  return <section id="felix" aria-label="Talk to Felix">
  <div className="director"><small>Studio 01 / {scene.genre}</small>
  <h2>Talk to Felix</h2>
+ <div className="introTake"><small>First take · About 60 seconds</small>
+ <p>Pick a prop, direct the action and hear your cut with {mix?'your own sound':'the studio knocks'}.</p>
+ <button disabled={!!locked} onClick={()=>{silence();player.current.pause();notify('');guide(true)}}>Start rehearsal</button></div>
  <p>Follow the knocks and choose what happens next. Try “Add a bell” to write a prop into the scene.</p>
  <small>{native&&phase==='off'?'Browser AI available locally':'Instant story desk'}</small>
  <details className="optional"><summary>Optional AI models</summary>
