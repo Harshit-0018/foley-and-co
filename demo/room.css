@@ -119,3 +119,16 @@ aside{margin-top:20px;transform:none}
 .cuts button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
 .cuts button:last-child{color:var(--red);border:0;text-decoration:underline}
 @media(max-width:480px){.cuts button{font-size:12px;padding:9px 5px}}
+
+/* Guided first take */
+#felix .introTake{border-left:3px solid var(--red);padding:5px 0 5px 16px;margin-bottom:20px}
+#felix .introTake p{margin:5px 0}
+#felix.guided{align-items:start}
+#felix .cueSheet{list-style:none;padding:0;margin:12px 0}
+#felix .cueSheet li{display:flex;justify-content:space-between;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:9px 0}
+.cueSheet [aria-current],.introTake small,.promptCard small{color:var(--red)}
+.promptCard{background:#efe9d9;border-top:3px solid var(--ink);padding:clamp(16px,3vw,32px)}
+#felix .promptCard>p:first-of-type{font:550 clamp(21px,2.4vw,29px)/1.24 Fraunces;color:var(--ink);margin:12px 0 22px}
+#felix .pick{background:var(--ink);color:white;font-size:16px;padding:13px 17px}
+#felix .pick:hover{background:var(--red)}
+@media(max-width:720px){#felix.guided{display:flex;flex-direction:column-reverse;gap:15px}.guided>div{width:100%}}
