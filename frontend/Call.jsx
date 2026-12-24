@@ -83,7 +83,7 @@ export default function Call({i,onOpen,onClose,disabled}){
      <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>
      <button disabled={!input.trim()}>Send</button>
     </form>
-    <p className="callFine">{voice?'Say “replay”, “record again” or “hang up”.':'Try “call me Ash” or “switch to space”. Scene audio · 8 kHz μ-law.'}</p>
+    <p className="callFine">{voice?'Interrupt with “wait, switch to space” or tap Cut. Say “hang up” to finish.':'Try “call me Ash” or “switch to space”. Scene audio · 8 kHz μ-law.'}</p>
     <div className="callControls">
      <button disabled={!canRecord&&!voice} aria-pressed={muted} onClick={()=>session.current.mute()}>{muted?'Unmute mic':'Mute mic'}</button>
      {hasVoice&&voice&&<button disabled={muted} onClick={()=>session.current.talk()}>Talk</button>}
