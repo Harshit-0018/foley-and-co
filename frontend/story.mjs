@@ -74,6 +74,7 @@ export function rehearsal(index){
  }
  return {
    options:subplot.options,
+   details:()=>({name,...subplot.details()}),
    respond(raw,rhythm){const text=answer(raw,rhythm);if(text)last=text;return text},
    context:()=>role+' is '+name+'. The key prop is '+prop+'. '+(tone?'The ending is '+tone+'. ':'')+(last?'Last direction: '+last:'')+subplot.context(),
    fallback:()=>'Let’s try a close-up of '+prop+'. Should '+name+' investigate, or shall we cut to a darker ending?'
