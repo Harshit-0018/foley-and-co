@@ -13,7 +13,7 @@ const guidance=[
  'Tap a cardboard tube with two fingers. Speed up the rhythm until you can almost see the train pulling in.',
  'Knock on an empty shoebox, then cover it with a towel and try again. Which sounds more like a parcel in orbit?'
 ]
-export default function Felix({playCut,hear,direct,dark,i,choose,mix,busy,player,muted,playing}){
+export default function Felix({suspended,playCut,hear,direct,dark,i,choose,mix,busy,player,muted,playing}){
  const [guided,guide]=useState(false)
  useEffect(()=>guide(false),[i,busy,mix])
  const [native,available]=useState(false),[saved,cache]=useState('')
@@ -212,7 +212,13 @@ export default function Felix({playCut,hear,direct,dark,i,choose,mix,busy,player
      listen(true);notify('Listening for one direction…');r.start()
    }catch{silence();notify('Voice input unavailable. Type your question instead.')}
  }
- if(guided&&!busy)return <Guide key={i} i={i} mix={mix} player={player} play={playCut} direct={direct}
+ useEffect(()=>{
+   if(suspended){
+     silence();guide(false)
+     if(pending.current)stop()
+   }
+ },[suspended])
+ if(guided&&!busy&&!suspended)return <Guide key={i} i={i} mix={mix} player={player} play={playCut} direct={direct}
    playing={playing} muted={muted} dark={dark} exit={()=>guide(false)}/>
  return <section id="felix" aria-label="Talk to Felix">
  <div className="director"><small>Studio 01 / {scene.genre}</small>

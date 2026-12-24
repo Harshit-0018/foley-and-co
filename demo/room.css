@@ -132,3 +132,39 @@ aside{margin-top:20px;transform:none}
 #felix .pick{background:var(--ink);color:white;font-size:16px;padding:13px 17px}
 #felix .pick:hover{background:var(--red)}
 @media(max-width:720px){#felix.guided{display:flex;flex-direction:column-reverse;gap:15px}.guided>div{width:100%}}
+
+/* The simulator has its own sound desk and never calls a phone number. */
+.callBanner,.callMeta,.callControls,.callBanner button,.receiver,.phone form{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.callBanner{background:var(--ink);color:var(--paper);padding:18px 24px;margin:22px 0 0;border-radius:6px}
+.callBanner small{display:block;color:#efc687;margin-bottom:4px}
+.callBanner span{font:520 clamp(17px,2vw,23px)/1.2 Fraunces}
+.callBanner button{flex:none;justify-content:center;background:#f7d8a5;color:var(--ink);padding:12px 22px;font-weight:700;border-radius:32px}
+.callBanner button:hover{background:white}
+dialog.phone{box-sizing:border-box;max-height:94dvh;width:min(94vw,456px);border:1px solid #71857a;background:#122e2b;color:#fff9eb;text-align:center;padding:22px;border-radius:24px;box-shadow:0 16px 80px #09262470}
+.phone::backdrop{background:#071e1de6}
+.phone .callMeta{color:#f5cf98;font:600 14px monospace}
+.phone .receiver{border-radius:50%;background:#f7d8a5;color:#15322c;width:74px;height:74px;justify-content:center;margin:26px auto 14px}
+.phone .connected{width:42px;height:42px;margin:12px auto}
+.phone .ringing{animation:calling 1.6s ease-out infinite}
+@keyframes calling{from{box-shadow:0 0 0 0 #ffdb9655}to{box-shadow:0 0 0 20px #ffdb9600}}
+@media(prefers-reduced-motion:reduce){.phone .ringing{animation:none}}
+.phone h2{margin:0 0 4px;font-size:32px}
+.phone .callTitle{color:#edc997;font-size:14px;margin-bottom:14px}
+.phone p{color:inherit;font-size:16px}
+.phone button{background:#254943;border:1px solid #588078;border-radius:20px;padding:10px 14px;font-size:14px;margin:3px}
+.phone .answer{background:#a5e4bf;color:#12352c;font-weight:700}
+.phone .hang{background:#b73a29;color:white;border-color:#da674f}
+.phone button:hover{background:#ffdfae;color:#182f2b}
+.phone :focus-visible{outline-color:#f7d8a5}
+.phone button:disabled,.callBanner button:disabled{opacity:.55;cursor:default}
+.phone .callFine{font-size:13px;color:#d3dfd8;margin:10px auto 14px;max-width:350px}
+.phone .callScript{padding:12px;background:#f6f0de;color:var(--ink);border-radius:10px;margin-bottom:12px;overflow-wrap:anywhere}
+.callScript small{color:#a03320}
+.callScript p{font:530 19px/1.25 Fraunces;margin:7px 0}
+.callScript div{font-size:14px}
+.callIdeas button{background:transparent;color:#f4d39e;border:none;text-decoration:underline;text-underline-offset:4px}
+.phone form{gap:3px}
+.phone input{flex:1;min-width:0;background:#fff9eb;color:var(--ink);border:0;border-radius:24px;font:inherit;padding:10px 14px}
+.phone .callControls{gap:2px;justify-content:center;flex-wrap:wrap;border-top:1px solid #50726c;padding-top:10px;position:sticky;bottom:0;background:#122e2b}
+.phone .callControls button{padding:10px 11px}
+@media(max-width:560px){.callBanner{padding:14px;flex-direction:column;text-align:center}.callBanner button{width:100%;padding:9px}.phone .callControls button{padding:9px 8px;font-size:13px}dialog.phone{padding:14px}.phone .callActions button{padding:8px 11px}}

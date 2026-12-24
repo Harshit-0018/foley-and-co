@@ -1,0 +1,106 @@
+"""Local simulator integration. Synthetic microphone, mock recognition and real Web Audio."""
+import os
+import tempfile
+import wave
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+from foley import knocks
+
+with sync_playwright() as api, tempfile.TemporaryDirectory() as folder:
+    sample=Path(folder)/'call.wav'
+    with wave.open(str(sample),'wb') as w:
+        w.setparams((1,2,8000,0,'NONE','NONE'))
+        raw=knocks()
+        w.writeframes(bytes(6400)+raw[:9600]+bytes(5800)+raw[9600:]+bytes(32000))
+    browser=api.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),args=[
+        '--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
+        '--use-file-for-fake-audio-capture='+str(sample)])
+    for width in (375,1280):
+        p=browser.new_page(viewport={'width':width,'height':840})
+        p.set_default_timeout(7000)
+        errors=[]
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        p.add_init_script("""
+          window.mics=[];window.lines=[];window.inputs=[];window.rates=[]
+          const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+          navigator.mediaDevices.getUserMedia=async opts=>{
+            const stream=await get(opts)
+            inputs.push(stream)
+            return stream
+          }
+          const start=AudioBufferSourceNode.prototype.start
+          AudioBufferSourceNode.prototype.start=function(...args){
+            rates.push(this.buffer.sampleRate)
+            return start.apply(this,args)
+          }
+          window.SpeechRecognition=class {
+            start(){mics.push(this)}
+            abort(){this.aborted=true;this.onend()}
+          }
+          window.SpeechSynthesisUtterance=class {constructor(text){this.text=text}}
+          Object.defineProperty(window,'speechSynthesis',{value:{
+            cancel(){},speak(line){lines.push(line)}
+          }})
+        """)
+        p.goto(os.getenv('ROOM_URL','http://127.0.0.1:8989/'))
+        def press(name):
+            p.get_by_role('button',name=name,exact=True).click()
+        def say(words):
+            p.evaluate('q=>mics.at(-1).onresult({results:[[{transcript:q}]]})',words)
+        phone=p.locator('.phone')
+        press('Call Felix')
+        expect(phone).to_contain_text('Incoming call')
+        press('Decline')
+        press('Call Felix')
+        press('Use buttons only')
+        press('Studio knocks')
+        expect(phone).to_contain_text('On air')
+        assert p.evaluate('!inputs.length && !mics.length && rates[0]===8000')
+        press('Record knocks')
+        expect(phone).to_contain_text('Recording')
+        press('End call')
+        assert p.evaluate('inputs.every(s=>!s.active)')
+        press('Call Felix')
+        press('Answer with voice')
+        p.evaluate('lines.at(-1).onend()')
+        p.wait_for_function('lines.length===2')
+        expect(phone).to_contain_text('Delayed third tap')
+        assert p.evaluate('inputs.every(s=>!s.active)')
+        p.evaluate('lines.at(-1).onend()')
+        expect(phone).to_contain_text('On air')
+        expect(phone).to_contain_text('After dark')
+        say('Switch to space')
+        expect(phone).to_contain_text('Your knocks · The Moon')
+        say('Follow the knocks')
+        expect(phone).to_contain_text('parcel floats')
+        say('Open the parcel')
+        expect(phone).to_contain_text('pocket ocean')
+        press('Mute mic')
+        assert p.evaluate('mics.at(-1).aborted')
+        expect(phone).to_contain_text('Mic muted')
+        press('Unmute mic')
+        press('Talk')
+        say('Replay')
+        expect(phone).to_contain_text('On air')
+        assert p.evaluate('rates.every(n=>n===8000)')
+        assert phone.evaluate('(d)=>d.scrollWidth<=d.clientWidth')
+        say('Erase my take')
+        expect(phone).to_contain_text('take is erased')
+        expect(phone).not_to_contain_text('Take saved')
+        say('Hang up')
+        expect(phone).to_have_count(0)
+        say('Replay')
+        press('Call Felix')
+        press('Use buttons only')
+        expect(phone).not_to_contain_text('Take saved')
+        p.evaluate('() => {navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException("Denied","NotAllowedError"))}')
+        press('Record knocks')
+        expect(phone).to_contain_text('Microphone unavailable')
+        press('Studio knocks')
+        expect(phone).to_contain_text('On air')
+        p.keyboard.press('Escape')
+        expect(phone).to_have_count(0)
+        assert not errors,errors
+        print(width,'call simulation passed',flush=True)
+        p.close()
+    browser.close()
