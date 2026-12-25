@@ -65,3 +65,10 @@ test('reassurance, local clues and unknown topics do not overwrite an open choic
  assert.deepEqual(s.options(3),choices)
  assert.match(s.reply(3,'Catch the sound'),/palm/)
 })
+test('an unsupported turn keeps the current prop and accepts a short spoken choice',()=>{
+ const s=callStory(5)
+ s.reply(0,'Add a brass bell')
+ s.reply(0,'What if time stops?')
+ assert.match(s.reply(0,'What if we fly?'),/brass bell.*Catch the sound/)
+ assert.match(s.reply(0,'I want to catch'),/palm/)
+})

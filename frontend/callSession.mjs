@@ -1,4 +1,4 @@
-import {beatNote,feedback,casting,recast} from './director.mjs'
+import {production,beatNote,feedback,casting,recast} from './director.mjs'
 import {analyze,mono,renderCall} from './phoneAudio.mjs'
 import {callStory} from './callStory.mjs'
 import {direction,performance as delivery} from './performance.mjs'
@@ -13,6 +13,12 @@ export function createCall(ctx,scenes,index,update,hangup){
  // Only unmodified studio samples live here. Never cache a caller's mix.
  const studio=new Map()
  let loading=null
+ const showbook=production()
+ let cueAt=Infinity,playingGenre
+ function rememberCue(){
+   if(source&&ctx.currentTime>=cueAt)showbook.register(playingGenre)
+   cueAt=Infinity
+ }
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
  const show=patch=>{if(!closed)update({index,dark,voice,muted,take:take?.rhythm,note:take&&feedback(scenes[index].genre,take),choices:story.options(index),...patch})}
@@ -30,6 +36,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  function stopOutput(){
    clearTimeout(watchdog)
    loading?.abort();loading=null
+   rememberCue()
    if(source){source.onended=null;source.stop();source=null}
    if(speaking){speaking=false;window.speechSynthesis?.cancel()}
  }
@@ -129,7 +136,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    }
    try{
      const u=new SpeechSynthesisUtterance(line)
-     const gentle=/nervous|scared|worried|afraid|gentler|too scary|go easy/i.test(cue)
+     const gentle=showbook.gentle||/nervous|scared|worried|afraid|gentler|too scary|go easy/i.test(cue)
      const style=delivery(index,/surprise me|give me a scare|make it tense/i.test(cue)?'darker':/joke|cheer me up|bored/i.test(cue)?'funny':cue,dark)
      if(gentle){style.rate=.88;style.pitch=1}
      u.lang='en-US';u.rate=style.rate;u.pitch=style.pitch
@@ -141,7 +148,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      if((!after||cue==='recast')&&valid(n)&&speaking)listen(n)
    }catch{voice=false;idle(line)}
  }
- async function play(caption){
+ async function play(caption,step=0){
    const n=cut(),scene=scenes[index]
    let request
    show({status:'Cueing',line:scene.title+' · '+(dark?'After dark':'Original'),notice:'',listening:false})
@@ -167,12 +174,24 @@ export function createCall(ctx,scenes,index,update,hangup){
      node.connect(ctx.destination)
      node.onended=()=>{
        if(!valid(n)||source!==node)return
+       showbook.register(scene.genre)
        source=null
+       if(step===1){
+         const from=scene.genre
+         index=from==='comedy'?4:1
+         const line=recast(from,scenes[index].genre,take)
+         if(voice&&!muted)say(line,()=>play(null,2),'recast')
+         else play(line,2)
+         return
+       }
+       if(step===2)return credits()
        say(story.resume(index,take?.rhythm))
      }
      node.start()
      source=node
-     show({status:'On air',line:caption||((take?'Your knocks':'Studio knocks')+' · '+scene.title+' · '+(dark?'After dark':'Original'))})
+     playingGenre=scene.genre
+     cueAt=ctx.currentTime+scene.times[1]
+     show({status:step?'On air · '+step+' of 2':'On air',line:caption||((take?'Your knocks':'Studio knocks')+' · '+scene.title+' · '+(dark?'After dark':'Original'))})
      listen(n)
    }catch{if(valid(n)&&!request?.signal.aborted)idle('Couldn’t load the scene. Tap Replay to retry.')}
  }
@@ -199,6 +218,7 @@ export function createCall(ctx,scenes,index,update,hangup){
          if(!valid(n))return
          const next=analyze(samples)
          next.beat=beatNote(next,take)
+         showbook.reset()
          take=next
          story.forgetLines()
          dark=take.rhythm==='held'
@@ -217,11 +237,19 @@ export function createCall(ctx,scenes,index,update,hangup){
      },220)
    }catch{if(valid(n))idle('Microphone unavailable. Tap Studio knocks to play without recording.')}
  }
+ function credits(){say(showbook.credits(story.artist,!!take))}
  function command(raw){
    if(closed||!started||!raw.trim())return
+   rememberCue()
    const q=direction(raw.slice(0,180),story.options(index))
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
+   if(/^forget me$/i.test(q))showbook.clear()
+   showbook.react(q)
+   if(/^(?:roll (?:the )?credits|credits|wrap it up|that.s a wrap)$/i.test(q))return credits()
+   if(/^(?:quick show|start the show|show me how)$/i.test(q))return play(null,1)
+   if(/^(?:bring it back|connect the scenes|what was that sound|remember that sound)$/i.test(q))return say(showbook.callback(scenes[index].genre,story.artist))
+   if(/^i(?:’m|'m| am) (?:ready|excited|brave)$/i.test(q))return say('Places, everyone! '+story.options(index).join(' or ')+'?')
    if(/^(hang up|end call|goodbye)$/i.test(q))return hangup()
    if(/^(stop|pause|cut|hold on|wait|one second|hang on)$/i.test(q)){
      idle('Cut. Give me a new direction.')
@@ -234,10 +262,10 @@ export function createCall(ctx,scenes,index,update,hangup){
      return record()
    }
    if(/^(erase|erase take|erase my take)$/i.test(q)){
-     story.forgetLines();take=null;dark=false
+     showbook.reset();story.forgetLines();take=null;dark=false
      return say('Your take is erased. Say replay for the studio knocks.')
    }
-   if(/^(studio knocks|use yours)$/i.test(q)){story.forgetLines();take=null;dark=false;return play()}
+   if(/^(studio knocks|use yours)$/i.test(q)){showbook.reset();story.forgetLines();take=null;dark=false;return play()}
    if(/^(play|replay|play again|play it again|play the scene)$/i.test(q))return play()
    if(/^(after dark|darker ending|make it darker|original|original ending|less scary)$/i.test(q)){
      dark=!/original|less scary/i.test(q);return play()
@@ -266,14 +294,15 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  return {
    ring,command,mute,record,
-   answer(withVoice){
+   answer(withVoice,quick=false){
      if(started)return
      started=true;stopRing();cut();voice=withVoice
      show({started:Date.now()})
+     if(quick)return play(null,1)
      if(voice)say('Felix here. You’re my sound artist. After the beep, knock three times. Wait before the last knock for a darker ending.',record)
      else idle('Felix here. Record three knocks or try the studio take. Delay the third knock for After dark.')
    },
    talk(){if(!muted&&hasVoice){voice=true;idle('Your turn. Try “switch to space” or “replay”.');listen(id)}},
-   close(){closed=true;cut();studio.clear();stopRing();take=null;story.clear();ctx.close().catch(()=>{})}
+   close(){closed=true;cut();studio.clear();stopRing();take=null;showbook.clear();story.clear();ctx.close().catch(()=>{})}
  }
 }

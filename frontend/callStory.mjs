@@ -62,10 +62,11 @@ function sceneMemory(index){
        twist=found
        return name+' turns towards '+object+'. '+twist[1]+' '+twist[2].join(' or ')+'?'
      }
-     if(index!==0||!/\bbrother\b/i.test(q))return 'I haven’t written that turn yet. Try “what if time stops?” or “what if the lights go out?”'
+     if(index!==0||!/\bbrother\b/i.test(q))return 'I haven’t written that turn yet. '+name+' is still by '+object+'. Try '+prompt()+'.'
    }
    if(twist){
-     const pick=twist[2].findIndex(x=>x.toLowerCase()===q.toLowerCase())
+     const request=q.toLowerCase().replace(/^(?:i want to|let us|we should|i will|i’ll|i'll) /,'')
+     const pick=twist[2].findIndex(x=>x.toLowerCase()===request||x.toLowerCase().split(' ')[0]===request)
      if(pick>=0||/^(?:go on|continue|what happens next)$/i.test(q)){
        const n=Math.max(0,pick)
        decision=twist[2][n]
@@ -109,6 +110,7 @@ function sceneMemory(index){
 export function callStory(count){
  let artist='',rooms=Array.from({length:count},(_,i)=>sceneMemory(i))
  return {
+   get artist(){return artist},
    options:i=>rooms[i].options(),
    resume:(i,rhythm)=>rooms[i].resume(rhythm,artist),
    forgetLines(){rooms.forEach(room=>room.forgetLine())},
