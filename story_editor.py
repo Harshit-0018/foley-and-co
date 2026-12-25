@@ -23,6 +23,19 @@ def subject(note):
 
 def studio_scene(genre,signal,note):
     phrase=subject(note)
+    # A failed or unavailable model can only select vetted radio lines.
+    locations = [
+        (r'\b(submarine|sonar|seabed|ocean)\b', 'Our submarine settles on the seabed. We switch on sonar.',
+         'A whale answers with the voice of our captain.'),
+        (r'\b(train|railway|station)\b', 'The midnight train stops at an invisible station.',
+         'A ticket slides under the door. It is stamped tomorrow.'),
+        (r'\b(forest|woods|jungle)\b', 'A tiny door opens in the oldest tree.',
+         'A sleepy fox asks if we brought the morning paper.'),
+    ]
+    for pattern, opening, reveal in locations:
+        if re.search(pattern, phrase):
+            reaction = 'That last beat was the password.' if 'pause' in signal.lower() else 'That was the signal.'
+            return StudioScene((opening, reaction, reveal))
     prop=next((value for noun,value in PROPS.items()
                if phrase in (noun,'a '+noun,'an '+noun,value)),None)
     if not prop:
@@ -79,3 +92,4 @@ def fits(lines,note,signal=''):
                                    'heard','tapped','tap','taps','rang','ring','echo','echoed'}):
             return False
     return True
+

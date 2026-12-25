@@ -210,17 +210,25 @@ class Call:
         lines = d.lines(profile(self.cue)[0])
         lines = (lines[0],observation(d.genre, measure(self.cue), self.rhythm, self.treatment),lines[2])
         ending = None
+        facts = measure(self.cue)
+        signal = reaction(facts, lines[1])
+        if self.treatment != 'dry':
+            signal = NOTES[self.treatment]
+        elif self.rhythm == 'held':
+            signal = 'Three beats. A long pause before the third beat.'
         if self.writer:
             try:
                 if full:
-                    signal = reaction(measure(self.cue), lines[1])
                     ending = self.writer.story(d.genre,PLAYS[d.genre].title,signal,note)
-                    if not ending:
-                        ending = studio_scene(d.genre,signal,note)
                 else:
                     ending = self.writer(d.genre,lines,note)
             except (ValueError, RuntimeError, OSError, TypeError, KeyError, IndexError):
                 ending = None
+            else:
+                if full and not ending:
+                    ending = studio_scene(d.genre,signal,note)
+        if full and not ending and self.custom is None and self.rhythm_endings:
+            ending = studio_scene(d.genre,signal,note)
         if ending and ending != self.custom:
             self.history = self.history[-7:] + [(d.genre, d.effect, d.ending, self.custom)]
             self.custom = ending
