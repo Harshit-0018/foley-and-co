@@ -4,6 +4,20 @@
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Improvise a scene with Felix
+
+Choose **Call Felix → Use buttons only → Improvise a scene → Submarine**. Or type “Improvise a submarine rescue” in the direction box. Felix sets the scene, plays your take or a studio cue, then delivers the twist. **Another take** asks for a different ending. **Replay** repeats the result without generating again. **Cut** cancels the turn.
+
+For voice playback, use headphones and **Answer with voice**. After recording, try “Improvise a midnight train”. A pause before the third tap can make the scene more suspenseful. Only the premise and text descriptions of the cue and tone go into the writing prompt. Browser speech recognition may use an online service.
+
+| Label in the call | How the ending is written |
+| --- | --- |
+| Browser AI | Uses an already available browser language model. |
+| Qwen2.5 | Opt in before starting a scene. First use downloads roughly 540 MB of runtime and model assets from jsDelivr and Hugging Face. Generation runs locally in a worker. |
+| Story desk | Authored fallback for unavailable models, timeouts or rejected output. Local TF-IDF matching selects a setting, then the sound and delivery shape the response. |
+
+The browser uses authored openings. The model writes the payoff. For the separate [offline phone rehearsal](PHONE.md), load a cue, enable voice with **#** and say “Improvise a submarine rescue”. The optional local writer drafts three beats around the same recording. Say “undo” to restore the last accepted scene.
+
 ## Hear one sound play two parts
 
 [Open the listening room](https://harshit-0018.github.io/foley-and-co/) and choose **Call Felix → Quick show · No mic**. Listen for the same studio sound in two scenes. In the piano mystery it’s a secret knock. In the courtroom it becomes the judge’s gavel. Felix rolls the credits after the second scene.

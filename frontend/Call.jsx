@@ -34,6 +34,9 @@ export default function Call({i,onOpen,onClose,disabled}){
      session.current?.close()
    }
  },[])
+ useEffect(()=>{
+   if(view.hasScene||status==='Improvising')modal.current?.querySelector('.callScript')?.scrollIntoView({block:'nearest'})
+ },[view.hasScene,status])
  useEffect(()=>{if(view.open)modal.current.showModal()},[view.open])
  async function open(){
    onOpen()
@@ -56,7 +59,7 @@ export default function Call({i,onOpen,onClose,disabled}){
    <div className="callMeta"><small>Browser simulation</small>{started?<Clock start={started}/>:<small>Incoming call</small>}</div>
    <div className={'receiver '+(started?'connected':'ringing')}>{receiver()}</div>
    <h2 id="caller">Felix</h2>
-   <div className="callTitle">{scenes[index].title} · {scenes[index].genre}</div>
+   <div className="callTitle">{view.hasScene?'Improvised scene':scenes[index].title+' · '+scenes[index].genre}</div>
    {!started?<>{view.error?<p>Audio unavailable. Please try a browser with Web Audio.</p>:<>
     <p>No phone number or Twilio call. This rehearsal runs in your browser.</p>
     {hasVoice&&canRecord&&<>
@@ -85,6 +88,16 @@ export default function Call({i,onOpen,onClose,disabled}){
     </div>
     <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button><button onClick={()=>send(index===1?'Launch code':'Gavel')}>{index===1?'Make it a launch code':'Make it a gavel'}</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
     <div className="callIdeas">{take&&<button onClick={()=>send('Quick show')}>Quick show with my take</button>}<button onClick={()=>send('Bring it back')}>Connect scenes</button><button onClick={()=>send('Credits')}>Roll credits</button></div>
+    <details className="callFine">
+     <summary style={{cursor:'pointer',color:'#a5e4bf',fontWeight:700}}>Improvise a scene</summary>
+     <p>Use your take or studio knocks. Try a setting below or type “Improvise a submarine rescue” in the direction box.</p>
+     <label><input type="checkbox" onChange={e=>session.current.setQwen(e.target.checked)}/> Use Qwen2.5 on this device · ~540 MB on first scene</label>
+     <p>Off by default. Uses installed browser AI if available, otherwise an authored scene labeled Story desk. Qwen downloads from Hugging Face and jsDelivr. Cut cancels a pending scene.</p>
+     <button onClick={()=>send('Improvise a submarine rescue')}>Submarine</button>
+     <button onClick={()=>send('Improvise a midnight train')}>Midnight train</button>
+     <button onClick={()=>send('Improvise a forest secret')}>Forest</button>
+    </details>
+    {view.hasScene&&<button onClick={()=>send('Another take')}>Another take</button>}
     <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
      <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>
      <button disabled={!input.trim()}>Send</button>

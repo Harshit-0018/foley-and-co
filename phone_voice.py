@@ -83,14 +83,17 @@ def respond(call, listener, audio):
     if text in ('replay','play it again','another ending','undo','stop','cut','help'):
         return call.direct({'play it again':'replay','another ending':'ending',
                             'cut':'stop'}.get(text,text))
+    pitch = re.fullmatch(r'(?:improvise|set it in|make (?:this|it) a scene|take us to)(?: (.+))?', cue)
+    if pitch:
+        if not call.cue:
+            return call.say('Press one to record your sound or two to borrow mine.')
+        return call.improvise(pitch[1] or 'a submarine', full=True)
     if text.startswith(('rewrite ', 'make it about ', 'instead ', 'wait ', 'change the story ')):
         return call.improvise(text,full=True)
-    if text.startswith(('make it ', 'add ', 'switch to ', 'try ', 'improvise ')):
+    if text.startswith(('make it ', 'add ', 'switch to ', 'try ')):
         # Never route untrusted speech to capture or erase.
         from director import directions
         choices = directions(text)
-        if text.startswith('improvise '):
-            return call.improvise(text[10:])
         if choices[0] not in ('erase','unknown','stock'):
             return call.direct(choices[0],choices[1:])
     if text in ('add ambience','record ambience','record accent','add accent') and call.cue:
