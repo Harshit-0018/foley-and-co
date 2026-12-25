@@ -71,14 +71,14 @@ export default function Call({i,onOpen,onClose,disabled}){
      <p>{line}</p>
      {notice&&<div>{notice}</div>}
     </div>
-    {take&&<small className="takeLabel">{({held:'Delayed third tap',regular:'Three even taps',unclear:'Timing unclear'})[take]} · Take saved in call</small>}
+    {take&&<small className="takeLabel">{({held:'Delayed third tap',regular:'Three taps',unclear:'Timing unclear'})[take]} · Take saved in call<br/>{view.note}</small>}
     <div className="callActions">
      <button disabled={muted||!canRecord} onClick={()=>session.current.record()}>{take?'Record again':'Record knocks'}</button>
      <button onClick={()=>send(take?'Erase take':'Studio knocks')}>{take?'Erase take':'Studio knocks'}</button>
      <button onClick={()=>send('Replay')}>Replay</button>
      <button onClick={()=>send(view.dark?'Original':'After dark')}>{view.dark?'Original':'After dark'}</button>
     </div>
-    <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
+    <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button><button onClick={()=>send(index===1?'Launch code':'Gavel')}>{index===1?'Make it a launch code':'Make it a gavel'}</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
     <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
      <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>
      <button disabled={!input.trim()}>Send</button>
