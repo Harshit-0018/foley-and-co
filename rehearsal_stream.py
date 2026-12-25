@@ -8,9 +8,9 @@ from foley import decode
 from studio import Call, WINDOW
 from foley import FRAME, RATE
 
-PROMPT = 'Felix here! Press one, then knock three times in three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Pound toggles voice chat.'
-GUIDE = 'Voice chat on. Try saying make it a courtroom, or ask about your timing. Press zero to erase and stop listening.'
-KEYS = 'Press one, then knock three times in three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Star stops. Zero erases.'
+PROMPT = 'Felix here! Press one. Knock three times or rustle paper for rain. You have three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Pound toggles voice chat.'
+GUIDE = 'Voice chat on. Say add sparks, use original sound, or make it a courtroom. Press zero to erase and stop listening.'
+KEYS = 'Press one. Knock three times or rustle paper for rain. You have three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Star stops. Zero erases.'
 
 
 class RehearsalStream:

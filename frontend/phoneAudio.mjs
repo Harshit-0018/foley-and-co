@@ -1,3 +1,4 @@
+import {choose,printEffect} from './soundDesk.mjs'
 import {measure} from './rhythm.mjs'
 
 export const rate=8000
@@ -31,7 +32,8 @@ export function analyze(samples){
  const size=Math.min(rate*2,audio.length-start)
  const clip=new Float32Array(rate)
  for(let i=0;i<rate;i++)clip[i]=audio[start+Math.floor(i*size/rate)]*.72/peak*Math.min(1,i/40,(rate-i)/40)
- return {clip,...measure(audio,rate)}
+ const timing=measure(audio,rate)
+ return {clip,...timing,suggestion:choose(audio,timing.rhythm)}
 }
 export async function mono(bytes){
  const ctx=new OfflineAudioContext(1,1,rate)
@@ -43,9 +45,13 @@ export async function mono(bytes){
  }
  return samples
 }
-export function renderCall(context,samples,take,offset){
+export function renderCall(context,samples,take,offset,mode='dry'){
  const track=samples.slice()
- if(take)track.set(take.clip,Math.round(offset*rate))
+ const start=Math.round(offset*rate)
+ if(take||mode!=='dry'){
+   const cue=take?.clip||samples.slice(start,start+rate)
+   track.set(printEffect(cue,mode),start)
+ }
  const buffer=context.createBuffer(1,track.length,rate)
  buffer.copyToChannel(phoneTrack(track),0)
  return buffer
