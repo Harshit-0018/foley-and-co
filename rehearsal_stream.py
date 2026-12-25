@@ -8,9 +8,9 @@ from foley import decode
 from studio import Call, WINDOW
 from foley import FRAME, RATE
 
-PROMPT = 'Felix here! Press two for my knocks. One records three seconds. Pound turns voice chat on or off.'
-GUIDE = 'Voice chat on. Ask me how to make rain. Press zero to erase and stop listening.'
-KEYS = 'One records three seconds. Two plays my knocks. Three replays. Star stops. Zero erases.'
+PROMPT = 'Felix here! Press one, then knock three times in three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Pound toggles voice chat.'
+GUIDE = 'Voice chat on. Try saying make it a courtroom, or ask about your timing. Press zero to erase and stop listening.'
+KEYS = 'Press one, then knock three times in three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Star stops. Zero erases.'
 
 
 class RehearsalStream:
@@ -21,6 +21,7 @@ class RehearsalStream:
         self.window = SpeechWindow()
         self.job = None
         self.call = call or Call()
+        self.call.rhythm_endings = True
         self.call.welcome = PROMPT if listener else KEYS
         self.playback = None
         self.sequence = 0

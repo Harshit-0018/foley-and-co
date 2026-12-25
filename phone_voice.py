@@ -1,6 +1,7 @@
 """Local microphone endpointing for a stream of mono 8 kHz phone frames."""
 import audioop
 import base64
+import re
 from collections import deque
 from foley import RATE, FRAME
 
@@ -50,8 +51,29 @@ def respond(call, listener, audio):
         text = ''
     if not text:
         return call.say('I missed that. Try again, a little closer.')
+    text = text.rstrip(' .!?')
     if text.startswith('felix '):
         text = text[6:]
+    # Only route explicit, non-destructive directions before open-ended rewrites.
+    cue = re.sub(r'^(?:wait|hold on|actually)[, ]+', '', text)
+    if cue in ('how did i do', 'how was my timing', 'what did you hear'):
+        notes = {
+            'held': 'You held back the third knock. That picked the second ending.',
+            'regular': 'I heard three knocks. That picked the first ending.',
+            'unclear': 'I kept your sound but could not count three clear knocks.',
+        }
+        note = notes.get(call.rhythm, 'Press one and knock three times for a timing note.')
+        return call.say(note)
+    role = re.fullmatch(
+        r'(?:(?:make it|turn (?:them|my knocks) into|switch to|try) )?'
+        r'(?:(?:a|the) )?(courtroom|trial|gavel|launch code|moon|piano|spoon|train)', cue)
+    if role:
+        genre = {'courtroom':'comedy', 'trial':'comedy', 'gavel':'comedy',
+                 'launch code':'space', 'moon':'space', 'piano':'mystery',
+                 'spoon':'fantasy', 'train':'western'}[role[1]]
+        if not call.cue:
+            return call.say('Press one to record your knocks or two to borrow mine.')
+        return call.direct(genre)
     if text in ('replay','play it again','another ending','undo','stop','cut','help'):
         return call.direct({'play it again':'replay','another ending':'ending',
                             'cut':'stop'}.get(text,text))

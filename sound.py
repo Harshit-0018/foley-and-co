@@ -130,3 +130,28 @@ def layer_mix(scene, layers, cue_start, cue_length):
         at = max(0,min(end,total-len(hit)))
         result = audioop.add(result,(bytes(at)+audioop.mul(hit[:total],2,.17)).ljust(total,b'\0'),2)
     return result
+
+
+def knock_rhythm(pcm):
+    """Mirror frontend/rhythm.mjs on decoded PCM before trimming or effects."""
+    import math
+    import struct
+    width = RATE // 100 * 2
+    levels = []
+    for offset in range(0, len(pcm), width):
+        frame = pcm[offset:offset + width]
+        power = sum(x*x for x, in struct.iter_unpack('<h', frame))
+        levels.append(math.sqrt(power / (len(frame)//2)) / 32768)
+    peak = max(levels, default=0)
+    quiet, beats = 20, []
+    for t, level in enumerate(levels):
+        if level < max(.003, .12*peak):
+            quiet += 1
+        elif level >= .27*peak:
+            if quiet >= 5 and (not beats or t - beats[-1] >= 13):
+                beats.append(t)
+            quiet = 0
+    if len(beats) != 3:
+        return 'unclear'
+    a, b, c = beats
+    return 'held' if c-b >= max(35, 1.55*(b-a)) else 'regular'

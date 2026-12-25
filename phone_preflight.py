@@ -10,7 +10,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--models',action='store_true',help='also exercise installed Vosk, Piper and Qwen')
     args=parser.parse_args()
-    checks=[['-m','unittest','test_phase9','test_rehearsal','test_phase7'],
+    checks=[['-m','unittest','test_phone_story','test_phase9','test_rehearsal','test_phase7'],
             ['gateway_check.py'],['pilot_check.py'],['phone_socket_check.py'],['phone_check.py']]
     if args.models:
         checks += [['pilot_check.py','--models'],['voice_stream_check.py']]
