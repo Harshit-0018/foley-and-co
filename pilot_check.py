@@ -111,10 +111,24 @@ def run(real=False):
                     until('media')
                     key('1')
                     until('clear')
-                    send_audio(knocks().ljust(WINDOW,b'\0'))
+                    # Move only the last knock later in the signed stream.
+                    regular = knocks()
+                    delayed = regular[:9600] + bytes(8000) + regular[9600:]
+                    send_audio(delayed.ljust(WINDOW,b'\0'))
                     mark,frames=until('mark')
                     assert sessions[-1].call.info['count']==3 and any(decode(frames))
                     push('mark',mark=mark['mark'])
+                    active = sessions[-1].call
+                    assert active.rhythm == 'held' and active.director.ending == 1
+                    if not real:
+                        first = decode(frames)
+                        key('5')
+                        second_mark, frames = until('mark')
+                        assert active.genre == 'comedy' and active.director.ending == 1
+                        assert 'gavel' in active.info['lines'][1]
+                        # Silent fixture narrator isolates the rendered caller track.
+                        assert decode(frames) == first
+                        push('mark',mark=second_mark['mark'])
                     if real:
                         key('#')
                         until('media')

@@ -6,7 +6,7 @@ from conversation import Dialogue
 from story_editor import StudioScene, studio_scene
 from director import cue_line, Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
-from sound import profile, transform, trim, measure, reaction, layer_mix
+from sound import knock_rhythm, profile, transform, trim, measure, reaction, layer_mix
 
 FORMAT = dict(encoding='audio/x-mulaw', sampleRate=RATE, channels=1)
 WINDOW = 3 * RATE * 2
@@ -28,27 +28,38 @@ def speak(line):
         '-f', 's16le', '-'], timeout=10)
 
 
-def compose(director, cue, voice, custom=None, layers=None):
+def observation(genre, facts, rhythm):
+    if rhythm is None:
+        return cue_line(genre, facts)
+    role = {'mystery': 'our secret knock', 'comedy': 'the courtroom gavel',
+            'fantasy': 'a tiny spoon', 'western': 'the station clock',
+            'space': 'a launch code'}[genre]
+    lead = {'held': 'That pause before the third beat!',
+            'regular': 'Three knocks!', 'unclear': 'Listen.'}[rhythm]
+    return f'{lead} That sound is {role}.'
+
+
+def compose(director, cue, voice, custom=None, layers=None, rhythm=None):
     facts = measure(cue)
     first, middle, last = director.lines(facts['shape'])
-    middle = cue_line(director.genre, facts)
+    middle = observation(director.genre, facts, rhythm)
     lines = (first, middle, custom or last)
     if isinstance(custom, tuple):
         lines = custom
     private_voice = speak.__wrapped__ if voice is speak else voice
-    opening, observation, ending = [
+    opening, response, ending = [
         (private_voice if custom else voice)(line) for line in lines]
     gap = bytes(RATE // 2)
     clip = transform(cue, director.effect)
     bed = bytes(len(clip) + len(gap))
     start = (len(opening) + len(gap)) / (2 * RATE) + .1
-    pcm = opening + gap + mix(bed, clip, 800) + gap + observation + gap + ending
+    pcm = opening + gap + mix(bed, clip, 800) + gap + response + gap + ending
     duration = len(clip)/(2*RATE)
     pcm = layer_mix(pcm, layers, start, duration)
     scale = 2 * RATE
     reveal = (len(pcm)-len(ending))/scale
     return pcm, dict(lines=lines, **facts, start=start, duration=duration,
-                     response=reveal-(len(gap)+len(observation))/scale, reveal=reveal)
+                     response=reveal-(len(gap)+len(response))/scale, reveal=reveal)
 
 
 def render(genre, cue, voice=speak):
@@ -57,6 +68,7 @@ def render(genre, cue, voice=speak):
 
 class Call:
     def __init__(self, voice=speak, welcome=WELCOME, writer=None):
+        self.rhythm_endings = False
         self.writer = writer
         self.welcome = welcome
         self.engine = voice
@@ -87,6 +99,7 @@ class Call:
         self.dialogue = Dialogue()
         self.history = []
         self.director = Director()
+        self.rhythm = None
         self.buffer = self.cue = b''
         self.source = None
         self.info = {}
@@ -133,7 +146,9 @@ class Call:
         return self.play(self.voice(line))
 
     def perform(self, replay=False):
-        pcm, self.info = compose(self.director, self.cue, self.voice, self.custom, self.layers)
+        pcm, self.info = compose(self.director, self.cue, self.voice, self.custom, self.layers, self.rhythm)
+        if self.rhythm:
+            self.info['rhythm'] = self.rhythm
         if not replay:
             self.director.takes += 1
         return self.play(pcm)
@@ -146,7 +161,7 @@ class Call:
                    f'Cue: {shape}. Audible groups: {count}. ')
         if self.cue:
             lines = d.lines(shape)
-            lines = (lines[0],cue_line(d.genre,measure(self.cue)),lines[2])
+            lines = (lines[0],observation(d.genre, measure(self.cue), self.rhythm),lines[2])
             script = self.custom if isinstance(self.custom,tuple) else (*lines[:2],self.custom or lines[2])
             context += 'Scene: ' + ' '.join(script)
             context += f' Mood: {self.persona}. Tracks: {list(self.layers)}.'
@@ -163,7 +178,7 @@ class Call:
             generated = False
         elif query in ('why that sound','why those knocks','why did you choose that','what does my sound mean','what does the sound mean','what does my cue mean'):
             if self.cue:
-                line = cue_line(d.genre,measure(self.cue)) if not isinstance(self.custom,tuple) else self.custom[1]
+                line = observation(d.genre, measure(self.cue), self.rhythm) if not isinstance(self.custom,tuple) else self.custom[1]
             else:
                 line = 'Give me a sound first. I will find it a part.'
             generated = False
@@ -187,7 +202,7 @@ class Call:
         out = self.direct('stop')
         d = self.director
         lines = d.lines(profile(self.cue)[0])
-        lines = (lines[0],cue_line(d.genre,measure(self.cue)),lines[2])
+        lines = (lines[0],observation(d.genre, measure(self.cue), self.rhythm),lines[2])
         ending = None
         if self.writer:
             try:
@@ -213,6 +228,7 @@ class Call:
         d = self.director
         previous = (d.genre, d.effect, d.ending, self.custom)
         if command in ('stock','capture'):
+            self.rhythm = None
             self.target = 'lead'
             self.layers.clear()
             self.history.clear()
@@ -237,6 +253,8 @@ class Call:
             if command == 'stock':
                 self.cue = knocks()
                 self.source = 'studio'
+                if self.rhythm_endings:
+                    d.ending = 0
             if command == 'undo':
                 if not self.history:
                     return out + self.say('No earlier direction on this tape. Try a different genre.')
@@ -314,13 +332,17 @@ class Call:
                 raise ValueError('Bad audio')
             self.buffer += decode([data])[:WINDOW-len(self.buffer)]
             if len(self.buffer) == WINDOW:
-                clip = trim(self.buffer)
+                raw = self.buffer
+                clip = trim(raw)
                 self.buffer = b''
                 if not clip:
                     return self.say(self.director.reply('retry', False))
                 if self.target == 'lead':
                     self.cue = clip
                     self.source = 'mic'
+                    if self.rhythm_endings:
+                        self.rhythm = knock_rhythm(raw)
+                        self.director.ending = int(self.rhythm == 'held')
                 else:
                     self.layers[self.target] = clip
                 self.director.misses = 0

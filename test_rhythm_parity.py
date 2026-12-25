@@ -5,6 +5,7 @@ import struct
 import subprocess
 import unittest
 
+from sound import knock_rhythm
 from foley import FRAME, RATE, decode, packets
 
 
@@ -44,6 +45,7 @@ class RhythmParity(unittest.TestCase):
         restored = decode(frames)
         self.assertEqual(len(restored), len(original))
         before, after = classify(original), classify(restored)
+        self.assertEqual((knock_rhythm(original), knock_rhythm(restored)), (before, after))
         self.assertEqual((before, after), (expected, expected), "raw, phone")
 
     def test_original_ending(self):

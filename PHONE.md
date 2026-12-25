@@ -2,6 +2,18 @@
 
 **Status — disabled.** This code prepares one inbound test. It has never dialed a number, connected to the public Twilio service or verified a credit balance. Keep it disconnected while spending must stay at zero. Getting credits alone is insufficient to rule out a charge for a number, hosting, caller airtime or other services.
 
+## One take, two scenes
+
+This sequence is implemented in the offline phone rehearsal. The live pilot stays disabled by default.
+
+1. Press **1** and make three taps within three seconds. Try two quick taps and a longer wait before the last. Felix chooses the second ending when the last gap is at least 350 ms and at least 1.55 times the first gap. Other takes use the first ending. If the timing is unclear, Felix keeps usable audio without claiming to hear three taps.
+2. Press **5** for the courtroom or **8** for space. The same recording becomes a gavel or launch code. **3** replays, **9** switches endings manually and **0** erases the session content and disables chat.
+3. With a listener installed, press **#** to enable speech. Try “Wait, make it a courtroom”, “Turn my knocks into a launch code” or “How did I do?” The timing note describes the original selection even after a manual switch. Recording and erasure remain keypad actions.
+
+The browser records two seconds and the phone records three. Both measure onsets in 10 ms frames. The phone uses its own scripts and synthesized narration. The local studio retains manual ending control.
+
+Run `python -m unittest test_phone_story test_rhythm_parity` with Node on PATH to compare synthetic input with the browser classifier. The default preflight below also passes a delayed take through a signed local session and checks the returned caller audio across two scenes with a silent test narrator.
+
 ## Run the rehearsal
 
 Use the Python 3.12 and FFmpeg environment described in [the README](README.md). Install the dependencies in `requirements-phase7.txt` and the three model files using the README's optional setup. Once installed, these commands run locally.
