@@ -2,6 +2,12 @@
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Hear one sound play two parts
+
+[Open the listening room](https://harshit-0018.github.io/foley-and-co/) and choose **Call Felix → Quick show · No mic**. Listen for the same studio sound in two scenes. In the piano mystery it’s a secret knock. In the courtroom it becomes the judge’s gavel. Felix rolls the credits after the second scene.
+
+To put your own name and sound in the show, record a take, say or type “Call me Ash”, then select **Quick show with my take**. Try **Connect scenes** to hear Felix recall an earlier role for the sound.
+
 ## Try the sound desk
 
 Choose **Call Felix → Use buttons only → Sound effect**. Try **Footsteps**, then **Applause**. Each change jumps straight to the cue. **Original sound** restores the untreated version. **Dramatic pause** silences the cue on purpose.
@@ -484,6 +490,37 @@ The gateway test uses an in-process HTTP and WebSocket client, a fictitious orig
 The server keeps cue samples in memory for the current connection, with a 90-second idle timeout. Neural playback keeps up to 20 synthesized lines per session. Reset and disconnect clear this cache. Exported files remain on your device after reset. The rehearsal endpoint is for loopback only. Do not expose it publicly.
 
 Live Twilio validation is pending. Keep the gateway offline until credits and spending controls are confirmed. Real-call testing still needs to verify signatures through the hosting proxy, latency, speech interruption, noise, consent and hangup behavior. None of the offline checks provision resources or place calls.
+
+## Sound desk and phone rehearsal update
+
+**25 December 2026** · [Source](https://github.com/Harshit-0018/foley-and-co/commit/ca97320644386a5e8966c0173f6b304ff7e463b0) · [Pages deployment](https://github.com/Harshit-0018/foley-and-co/actions/runs/51735614062)
+
+| Feature | What to try |
+| --- | --- |
+| [Retake coaching · #9](https://github.com/Harshit-0018/foley-and-co/pull/9) | Record three taps twice. Change the gap before the last tap by at least 100 ms and ask “How did I do?” Felix compares the timing of clear takes and discards the previous audio. |
+| [Scene memory and credits · #10](https://github.com/Harshit-0018/foley-and-co/pull/10) | Say “I’m nervous” for a gentler delivery, then “I’m ready” to change it. Try “Wait, make it a courtroom” and **Roll credits**. The browser simulator uses authored dialogue and keeps memory within the call. |
+| [Phone rhythm endings · #11](https://github.com/Harshit-0018/foley-and-co/pull/11) | In the [offline phone rehearsal](PHONE.md), press **1** to record, **5** for the courtroom, **8** for space and **9** to switch endings. The same take follows the scene changes. |
+| [Reversible sound effects · #12](https://github.com/Harshit-0018/foley-and-co/pull/12) | Compare **Rainstorm** with **Original sound** in the browser. In the phone rehearsal, enable voice with **#** when a listener is installed, then say “add rain” or “use original sound”. |
+
+### How a recorded take reaches the scene
+
+```mermaid
+flowchart TD
+    B["Browser · 2 seconds"] --> A["Analyze 8 kHz audio"]
+    P["Offline phone rehearsal · 3 seconds"] --> A
+    A --> T{"Three clear beats?"}
+    T -->|Yes| E["Use the last gap to select an ending"]
+    T -->|No| F["Suggest an effect or keep the original"]
+    E --> M["Mix a copy of the take into the scene"]
+    F --> M
+    M --> R{"Next direction"}
+    R -->|Change scene or effect| M
+    R -->|Erase take| X["Clear audio and effect"]
+```
+
+A delayed third beat selects the alternate ending when the last gap is at least 350 ms and at least 1.55 times the first gap. A quiet recording prompts a retry. **Dramatic pause** is an explicit choice.
+
+**Local verification for this update** included 61 Node tests, 75 Python tests and eight Chromium suites. [Seven synthetic examples](test_sound_desk.py) compared browser and phone effect suggestions. The signed local phone checks passed. Real handset audio, carrier latency and public Twilio access remain unverified.
 
 ## Browser release checkpoint
 
