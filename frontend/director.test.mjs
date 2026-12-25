@@ -36,3 +36,25 @@ test('one take has five different roles and keeps the same samples',()=>{
  assert.equal(casting('why is the train late'),undefined)
  assert.deepEqual(take.clip,before)
 })
+
+import {production} from './director.mjs'
+test('credit the person only for recorded sound and forget previous takes',()=>{
+ const p=production()
+ p.register('mystery')
+ p.register('comedy')
+ assert.match(p.credits('Robin',true),/secret knock and a gavel.*Sound by Robin/)
+ assert.match(p.credits('Robin',false),/Directed by Robin.*studio/)
+ p.reset()
+ assert.doesNotMatch(p.credits('',false),/gavel/)
+})
+test('carry delivery across scenes until the caller changes it or clears memory',()=>{
+ const p=production()
+ p.register('western')
+ p.react('I am nervous')
+ assert.match(p.callback('space','Ash'),/Ash.*Softly.*station clock.*lunar parcel/)
+ p.react('I’m ready')
+ assert.equal(p.gentle,false)
+ assert.match(p.callback('space',''),/orchestra/)
+ p.clear()
+ assert.doesNotMatch(p.callback('space',''),/station clock/)
+})

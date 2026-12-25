@@ -63,6 +63,7 @@ export default function Call({i,onOpen,onClose,disabled}){
      <p className="callFine">Use headphones. Voice mode records two seconds of knocks after the beep, then listens for directions during playback and replies. Browser speech services may process audio online.</p>
     </>}
     {(!hasVoice||!canRecord)&&<p className="callFine">Hands-free voice is unavailable in this browser. Use the controls below.</p>}
+    <button className="answer" onClick={()=>session.current.answer(false,true)}>Quick show · No mic</button>
     <button onClick={()=>session.current.answer(false)}>Use buttons only</button>
     <p className="callFine">No microphone until you choose to record. The take and story memory last only for this call. Say “forget me” to clear the story.</p>
    </>}<button className="hang" onClick={end}>Decline</button></>:<>
@@ -79,11 +80,12 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send(view.dark?'Original':'After dark')}>{view.dark?'Original':'After dark'}</button>
     </div>
     <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button><button onClick={()=>send(index===1?'Launch code':'Gavel')}>{index===1?'Make it a launch code':'Make it a gavel'}</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
+    <div className="callIdeas">{take&&<button onClick={()=>send('Quick show')}>Quick show with my take</button>}<button onClick={()=>send('Bring it back')}>Connect scenes</button><button onClick={()=>send('Credits')}>Roll credits</button></div>
     <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
      <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>
      <button disabled={!input.trim()}>Send</button>
     </form>
-    <p className="callFine">{voice?'Interrupt with “wait, switch to space” or tap Cut. Say “hang up” to finish.':'Try “call me Ash” or “switch to space”. Scene audio · 8 kHz μ-law.'}</p>
+    <p className="callFine">{voice?'Interrupt with “wait, switch to space” or tap Cut. Say “hang up” to finish.':'Try “call me Ash” and “roll credits”. Scene audio · 8 kHz μ-law.'}</p>
     <div className="callControls">
      <button disabled={!canRecord&&!voice} aria-pressed={muted} onClick={()=>session.current.mute()}>{muted?'Unmute mic':'Mute mic'}</button>
      {hasVoice&&voice&&<button disabled={muted} onClick={()=>session.current.talk()}>Talk</button>}
