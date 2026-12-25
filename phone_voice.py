@@ -56,6 +56,12 @@ def respond(call, listener, audio):
         text = text[6:]
     # Only route explicit, non-destructive directions before open-ended rewrites.
     cue = re.sub(r'^(?:wait|hold on|actually)[, ]+', '', text)
+    effect = re.fullmatch(r'(?:sound effect|make it|add|use) (rain|sparks|applause|footsteps|silence|original sound|dry)', cue)
+    if effect:
+        if not call.cue:
+            return call.say('Press one to record your sound or two to borrow mine.')
+        call.treatment = 'dry' if effect[1] == 'original sound' else effect[1]
+        return call.direct('replay')
     if cue in ('how did i do', 'how was my timing', 'what did you hear'):
         notes = {
             'held': 'You held back the third knock. That picked the second ending.',

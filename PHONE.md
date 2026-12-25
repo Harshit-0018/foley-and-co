@@ -14,6 +14,12 @@ The browser records two seconds and the phone records three. Both measure onsets
 
 Run `python -m unittest test_phone_story test_rhythm_parity` with Node on PATH to compare synthetic input with the browser classifier. The default preflight below also passes a delayed take through a signed local session and checks the returned caller audio across two scenes with a silent test narrator.
 
+## Sound effects
+
+With chat enabled and a cue loaded, say “add rain”, “add sparks”, “add applause”, “add footsteps”, “use silence” or “use original sound”. These treatments leave the captured cue intact. A quiet capture still requests a retry. A pause is intentional. A new recording, studio take or erasure clears the previous treatment.
+
+Run `python -m unittest test_sound_desk` with Node on PATH for seven synthetic browser and phone comparisons and an audio replay check. These fixtures do not measure recognition accuracy on real handsets.
+
 ## Run the rehearsal
 
 Use the Python 3.12 and FFmpeg environment described in [the README](README.md). Install the dependencies in `requirements-phase7.txt` and the three model files using the README's optional setup. Once installed, these commands run locally.

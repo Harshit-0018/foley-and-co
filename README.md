@@ -2,6 +2,12 @@
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Try the sound desk
+
+Choose **Call Felix → Use buttons only → Sound effect**. Try **Footsteps**, then **Applause**. Each change jumps straight to the cue. **Original sound** restores the untreated version. **Dramatic pause** silences the cue on purpose.
+
+With a microphone, try a short snap, a clap, a run of taps or rustling paper. Felix uses burst length, spacing and how often the waveform crosses zero to suggest sparks, applause, footsteps or rain. Three clear beats keep the rhythm ending. Ambiguous sounds can stay untreated. The effect names describe creative choices, not verified object recognition. The original recording stays in the call so you can override a suggestion or erase it.
+
 ## Call Felix in your browser
 
 [Open the listening room](https://harshit-0018.github.io/foley-and-co/) and select **Call Felix**. You’re the sound artist. Give Felix a rhythm, interrupt the performance and hear the same knocks take on a new meaning in another story.

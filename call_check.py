@@ -21,7 +21,7 @@ with sync_playwright() as api, tempfile.TemporaryDirectory() as folder:
         errors=[]
         p.on('pageerror',lambda e:errors.append(str(e)))
         p.add_init_script("""
-          window.mics=[];window.lines=[];window.inputs=[];window.rates=[]
+          window.offsets=[];window.mics=[];window.lines=[];window.inputs=[];window.rates=[]
           const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
           navigator.mediaDevices.getUserMedia=async opts=>{
             const stream=await get(opts)
@@ -30,7 +30,7 @@ with sync_playwright() as api, tempfile.TemporaryDirectory() as folder:
           }
           const start=AudioBufferSourceNode.prototype.start
           AudioBufferSourceNode.prototype.start=function(...args){
-            rates.push(this.buffer.sampleRate)
+            offsets.push(args[1]||0);rates.push(this.buffer.sampleRate)
             return start.apply(this,args)
           }
           window.SpeechRecognition=class {
@@ -63,6 +63,15 @@ with sync_playwright() as api, tempfile.TemporaryDirectory() as folder:
         press('Studio knocks')
         expect(phone).to_contain_text('On air')
         assert p.evaluate('!inputs.length && !mics.length && rates[0]===8000')
+        desk=phone.get_by_role('combobox')
+        desk.select_option('rain')
+        expect(phone).to_contain_text('Rain on the studio roof')
+        assert p.evaluate('offsets.at(-1)>4')
+        desk.select_option('silence')
+        expect(phone).to_contain_text('Hold your breath')
+        desk.select_option('dry')
+        expect(phone).to_contain_text('Studio knocks ·')
+        assert p.evaluate('!inputs.length && !mics.length')
         press('Record knocks')
         expect(phone).to_contain_text('Recording')
         press('End call')
@@ -130,7 +139,11 @@ with sync_playwright() as api, tempfile.TemporaryDirectory() as folder:
         expect(phone).to_contain_text('On air')
         assert p.evaluate('rates.every(n=>n===8000)')
         assert phone.evaluate('(d)=>d.scrollWidth<=d.clientWidth')
+        say('Add sparks')
+        expect(desk).to_have_value('sparks')
+        expect(phone).to_contain_text('bright flash')
         say('Erase my take')
+        expect(desk).to_have_value('dry')
         expect(phone).to_contain_text('take is erased')
         expect(phone).not_to_contain_text('Take saved')
         say('How did I do?')

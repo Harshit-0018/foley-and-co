@@ -1,3 +1,4 @@
+import {treatments} from './soundDesk.mjs'
 import {useEffect,useRef,useState} from 'react'
 import {createCall,canRecord,hasVoice} from './callSession.mjs'
 
@@ -60,7 +61,7 @@ export default function Call({i,onOpen,onClose,disabled}){
     <p>No phone number or Twilio call. This rehearsal runs in your browser.</p>
     {hasVoice&&canRecord&&<>
      <button className="answer" onClick={()=>session.current.answer(true)}>Answer with voice</button>
-     <p className="callFine">Use headphones. Voice mode records two seconds of knocks after the beep, then listens for directions during playback and replies. Browser speech services may process audio online.</p>
+     <p className="callFine">Use headphones. Voice mode records two seconds of sound after the beep, then listens for directions during playback and replies. Browser speech services may process audio online.</p>
     </>}
     {(!hasVoice||!canRecord)&&<p className="callFine">Hands-free voice is unavailable in this browser. Use the controls below.</p>}
     <button className="answer" onClick={()=>session.current.answer(false,true)}>Quick show · No mic</button>
@@ -72,7 +73,10 @@ export default function Call({i,onOpen,onClose,disabled}){
      <p>{line}</p>
      {notice&&<div>{notice}</div>}
     </div>
-    {take&&<small className="takeLabel">{({held:'Delayed third tap',regular:'Three taps',unclear:'Timing unclear'})[take]} · Take saved in call<br/>{view.note}</small>}
+    {take&&<small className="takeLabel">{({held:'Delayed third tap',regular:'Three taps',unclear:'Sound take'})[take]} · Take saved in call<br/>{view.note}</small>}
+    <label className="callFine" style={{display:'block'}}>Sound effect · <select style={{font:'inherit',padding:6,borderRadius:8,background:'#fff9eb',color:'#183630'}} value={view.mode} onChange={e=>send('Sound effect '+e.target.value)}>
+     {Object.entries(treatments).map(([id,title])=><option key={id} value={id}>{title}</option>)}
+    </select></label>
     <div className="callActions">
      <button disabled={muted||!canRecord} onClick={()=>session.current.record()}>{take?'Record again':'Record knocks'}</button>
      <button onClick={()=>send(take?'Erase take':'Studio knocks')}>{take?'Erase take':'Studio knocks'}</button>
