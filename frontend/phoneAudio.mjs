@@ -1,4 +1,4 @@
-import {timing} from './rhythm.mjs'
+import {measure} from './rhythm.mjs'
 
 export const rate=8000
 // G.711 mu-law round trip, including the negative PCM rounding step.
@@ -31,7 +31,7 @@ export function analyze(samples){
  const size=Math.min(rate*2,audio.length-start)
  const clip=new Float32Array(rate)
  for(let i=0;i<rate;i++)clip[i]=audio[start+Math.floor(i*size/rate)]*.72/peak*Math.min(1,i/40,(rate-i)/40)
- return {clip,rhythm:timing(audio,rate)}
+ return {clip,...measure(audio,rate)}
 }
 export async function mono(bytes){
  const ctx=new OfflineAudioContext(1,1,rate)

@@ -1,5 +1,6 @@
 // Inspect onset spacing only. Avoid assigning a rhythm to unclear takes.
-export function timing(samples,rate){
+export function timing(samples,rate){return measure(samples,rate).rhythm}
+export function measure(samples,rate){
  const width=Math.round(rate*.01),levels=[]
  let peak=0
  for(let i=0;i<samples.length;i+=width){
@@ -17,7 +18,7 @@ export function timing(samples,rate){
      quiet=0
    }
  })
- if(beats.length!==3)return 'unclear'
+ if(beats.length!==3)return {rhythm:'unclear',gapMs:null}
  const [a,b,c]=beats
- return c-b>=Math.max(35,1.55*(b-a))?'held':'regular'
+ return {gapMs:(c-b)*10,rhythm:c-b>=Math.max(35,1.55*(b-a))?'held':'regular'}
 }

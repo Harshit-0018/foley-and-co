@@ -1,3 +1,4 @@
+import {beatNote,feedback,casting,recast} from './director.mjs'
 import {analyze,mono,renderCall} from './phoneAudio.mjs'
 import {callStory} from './callStory.mjs'
 import {direction,performance as delivery} from './performance.mjs'
@@ -14,7 +15,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  let loading=null
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
- const show=patch=>{if(!closed)update({index,dark,voice,muted,take:take?.rhythm,choices:story.options(index),...patch})}
+ const show=patch=>{if(!closed)update({index,dark,voice,muted,take:take?.rhythm,note:take&&feedback(scenes[index].genre,take),choices:story.options(index),...patch})}
  function stopMic(){
    clearTimeout(listenLimit)
    const old=rec
@@ -137,10 +138,10 @@ export function createCall(ctx,scenes,index,update,hangup){
      speaking=true
      watchdog=setTimeout(()=>{if(valid(n))idle('Speech timed out. Try Talk or use the buttons.')},24000)
      speechSynthesis.speak(u)
-     if(!after&&valid(n)&&speaking)listen(n)
+     if((!after||cue==='recast')&&valid(n)&&speaking)listen(n)
    }catch{voice=false;idle(line)}
  }
- async function play(){
+ async function play(caption){
    const n=cut(),scene=scenes[index]
    let request
    show({status:'Cueing',line:scene.title+' · '+(dark?'After dark':'Original'),notice:'',listening:false})
@@ -171,7 +172,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      }
      node.start()
      source=node
-     show({status:'On air',line:(take?'Your knocks':'Studio knocks')+' · '+scene.title+' · '+(dark?'After dark':'Original')})
+     show({status:'On air',line:caption||((take?'Your knocks':'Studio knocks')+' · '+scene.title+' · '+(dark?'After dark':'Original'))})
      listen(n)
    }catch{if(valid(n)&&!request?.signal.aborted)idle('Couldn’t load the scene. Tap Replay to retry.')}
  }
@@ -196,11 +197,12 @@ export function createCall(ctx,scenes,index,update,hangup){
        try{
          const samples=await mono(await new Blob(chunks,{type:r.mimeType}).arrayBuffer())
          if(!valid(n))return
-         take=analyze(samples)
+         const next=analyze(samples)
+         next.beat=beatNote(next,take)
+         take=next
          story.forgetLines()
          dark=take.rhythm==='held'
-         const text={held:'That pause before the third knock just turned the lights out. After dark.',regular:'Three even beats. Here comes your original cut.',unclear:'I kept your sound. I couldn’t separate three taps, so let’s use the original.'}[take.rhythm]
-         if(voice)say(text,play)
+         if(voice)say(feedback(scenes[index].genre,take),play)
          else play()
        }catch(e){if(valid(n))idle(e.message.startsWith('Too quiet')?e.message:'Try another recording or use studio knocks.')}
      }
@@ -218,7 +220,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  function command(raw){
    if(closed||!started||!raw.trim())return
    const q=direction(raw.slice(0,180),story.options(index))
-     .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|follow the knocks)/i,'')
+     .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
    if(/^(hang up|end call|goodbye)$/i.test(q))return hangup()
    if(/^(stop|pause|cut|hold on|wait|one second|hang on)$/i.test(q)){
@@ -239,6 +241,18 @@ export function createCall(ctx,scenes,index,update,hangup){
    if(/^(play|replay|play again|play it again|play the scene)$/i.test(q))return play()
    if(/^(after dark|darker ending|make it darker|original|original ending|less scary)$/i.test(q)){
      dark=!/original|less scary/i.test(q);return play()
+   }
+   if(/^(?:how did i do|what did you hear|director['’]s note|what changed)$/i.test(q)){
+     return say(take?feedback(scenes[index].genre,take):'Give me three knocks and I’ll listen for the pause. Say “record knocks”.')
+   }
+   const role=casting(q)
+   if(role){
+     const from=scenes[index].genre
+     index=scenes.findIndex(s=>s.genre===role)
+     if(from===role)return play()
+     const line=recast(from,role,take)
+     if(voice&&!muted)return say(line,play,'recast')
+     return play(line)
    }
    const target=scenes.findIndex(s=>new RegExp('^(?:(?:switch to|play|try|change to) )?'+s.genre+'$','i').test(q))
    if(target>=0){index=target;return play()}
