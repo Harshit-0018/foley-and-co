@@ -1,5 +1,6 @@
+import {roles} from './episode.mjs'
 import {plan,writer} from './improvise.mjs'
-import {notes} from './soundDesk.mjs'
+import {notes,printEffect} from './soundDesk.mjs'
 import {production,beatNote,feedback,casting,recast} from './director.mjs'
 import {analyze,mono,renderCall} from './phoneAudio.mjs'
 import {callStory} from './callStory.mjs'
@@ -19,7 +20,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  const showbook=production()
  const author=writer()
  const recent=[],savedScenes=[]
- function forgetScenes(){recent.length=0;savedScenes.length=0;lastScene=null}
+ function forgetScenes(){unpublish();recent.length=0;savedScenes.length=0;lastScene=null}
  let lastScene=null,useQwen=false
  let cueAt=Infinity,playingGenre
  function rememberCue(){
@@ -28,7 +29,78 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
- const show=patch=>{if(!closed)update({hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
+ const show=patch=>{if(!closed)update({edition,master,artist:story.artist,bed:!!sounds.bed,accent:!!sounds.accent,hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
+ let sounds={},master=null,renderer=null,edition=0
+ function cancelRender(){
+   if(renderer){
+     renderer.terminate()
+     renderer=null
+     show({rendering:''})
+   }
+ }
+ function unpublish(){
+   cancelRender()
+   if(master)URL.revokeObjectURL(master.url)
+   master=null
+   edition++
+ }
+ function clearLayer(slot){
+   if(!['bed','accent'].includes(slot))return
+   unpublish()
+   delete sounds[slot]
+   idle(roles[slot]+' cleared.')
+ }
+ function preview(slot){
+   const clip=slot==='lead'?take?.natural:sounds[slot]
+   if(!clip)return
+   const n=cut()
+   const node=ctx.createBufferSource()
+   node.buffer=ctx.createBuffer(1,clip.length,8000)
+   node.buffer.copyToChannel(clip,0)
+   node.connect(ctx.destination)
+   node.onended=()=>{if(valid(n)){source=null;idle('Ready for your next sound.')}}
+   source=node
+   node.start()
+   show({status:'Solo',line:roles[slot],notice:'',listening:false})
+ }
+ async function studioSignal(signal){
+   const res=await fetch('mystery.mp3?v=10',{signal})
+   if(!res.ok)throw Error('Missing studio cue')
+   const data=await mono(await res.arrayBuffer())
+   const start=Math.round(scenes[0].times[1]*8000)
+   return data.slice(start,start+8000)
+ }
+ async function render(artist,pronunciation){
+   if(!lastScene||renderer)return
+   const n=cut()
+   unpublish()
+   const revision=edition
+   const request=loading=new AbortController()
+   const current=()=>valid(n)&&revision===edition&&!request.signal.aborted
+   const fail=message=>{
+     if(!current())return
+     cancelRender()
+     idle(message)
+     show({rendering:'',notice:message})
+   }
+   watchdog=setTimeout(()=>fail('Rendering timed out. Please try again.'),110000)
+   show({status:'Production',line:'Making your radio edition…',notice:'',listening:false,rendering:'Loading the voice…'})
+   try{
+     const lead=take?.natural||await studioSignal(request.signal)
+     if(!current())return
+     const w=renderer=new Worker('episode-worker.js?v=1')
+     w.onmessage=({data})=>{
+       if(!current()||w!==renderer)return
+       if(data.progress)return show({rendering:data.progress})
+       if(data.error)return fail(data.error)
+       master={...data,url:URL.createObjectURL(data.blob)}
+       cancelRender()
+       idle(data.title+' is ready. Listen below or save the WAV.')
+     }
+     w.onerror=()=>fail('Voice engine unavailable. Please retry.')
+     w.postMessage({scene:lastScene,pronunciation,artist:artist||story.artist,clips:{...sounds,lead},mode})
+   }catch{fail('Could not start production. Please retry.')}
+ }
  function stopMic(){
    clearTimeout(listenLimit)
    const old=rec
@@ -41,6 +113,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  // Stop output without dropping the first words of a new direction.
  function stopOutput(){
+   cancelRender()
    clearTimeout(watchdog)
    loading?.abort();loading=null
    rememberCue()
@@ -51,6 +124,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    id++
    clearTimeout(timer)
    stopOutput()
+   show({rendering:''})
    stopMic()
    return id
  }
@@ -203,7 +277,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      listen(n)
    }catch{if(valid(n)&&!request?.signal.aborted)idle('Couldn’t load the scene. Tap Replay to retry.')}
  }
- async function record(){
+ async function record(slot='lead'){
    if(muted||!canRecord)return
    const n=cut()
    show({status:'Microphone',line:'Allow microphone access. Knock, clap, snap or rustle paper after the beep.',listening:false,notice:''})
@@ -225,6 +299,12 @@ export function createCall(ctx,scenes,index,update,hangup){
          const samples=await mono(await new Blob(chunks,{type:r.mimeType}).arrayBuffer())
          if(!valid(n))return
          const next=analyze(samples)
+         unpublish()
+         if(slot==='bed'||slot==='accent'){
+           sounds[slot]=next.natural
+           idle(roles[slot]+' saved. Play it solo or hear it in the episode.')
+           return
+         }
          next.beat=beatNote(next,take)
          showbook.reset()
          forgetScenes()
@@ -241,7 +321,7 @@ export function createCall(ctx,scenes,index,update,hangup){
        if(!valid(n))return
        try{
          r.start()
-         show({status:'Recording',line:'Knock, snap, clap or rustle paper now.'})
+         show({status:'Recording',line:slot==='lead'?'Knock, snap, clap or rustle paper now.':roles[slot]+' · Make your sound now.'})
          timer=setTimeout(()=>{if(valid(n))stopMic()},2000)
        }catch{idle('Couldn’t start recording. Try studio knocks.')}
      },220)
@@ -253,18 +333,22 @@ export function createCall(ctx,scenes,index,update,hangup){
    show({status:scene.engine,line:scene.opening,notice:'',listening:false})
    const request=loading=new AbortController()
    try{
-     let samples
-     if(take)samples=new Float32Array(8000)
-     else{
-       const res=await fetch('mystery.mp3?v=10',{signal:request.signal})
-       if(!res.ok)throw Error()
-       const data=await mono(await res.arrayBuffer())
-       samples=data.slice(Math.round(scenes[0].times[1]*8000),Math.round(scenes[0].times[1]*8000)+8000)
-     }
+     const samples=take?new Float32Array(8000):await studioSignal(request.signal)
      if(!valid(n)||request.signal.aborted)return
      loading=null
      const node=ctx.createBufferSource()
-     node.buffer=renderCall(ctx,samples,take,0,mode)
+     const primary=renderCall(ctx,samples,take,0,mode)
+     if(sounds.bed||sounds.accent||take){
+       const intro=sounds.bed?Math.round(sounds.bed.length*.8):0
+       const signal=take?printEffect(take.natural,mode):primary.getChannelData(0)
+       const offset=intro+signal.length+1200
+       const track=new Float32Array(Math.max(sounds.bed?.length||0,sounds.accent?offset+sounds.accent.length:intro+signal.length))
+       if(sounds.bed)track.set(sounds.bed.map(v=>v*.42))
+       signal.forEach((v,i)=>{track[intro+i]=Math.max(-1,Math.min(1,v+track[intro+i]))})
+       if(sounds.accent)track.set(sounds.accent,offset)
+       node.buffer=ctx.createBuffer(1,track.length,8000)
+       node.buffer.copyToChannel(track,0)
+     }else node.buffer=primary
      node.connect(ctx.destination)
      const startCue=()=>{
        const turn=id
@@ -291,6 +375,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    const n=cut()
    const request=loading=new AbortController()
    const progress=line=>{if(valid(n)&&!request.signal.aborted)show({line})}
+   unpublish()
    show({status:'Improvising',line:useQwen?'Preparing Qwen…':'Checking for an installed language model…',notice:'',listening:false})
    listen(n)
    const draft=plan(idea,mode,take?.rhythm,dark,showbook.gentle,recent)
@@ -315,8 +400,16 @@ export function createCall(ctx,scenes,index,update,hangup){
    const q=direction(raw.slice(0,180),story.options(index))
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
+   const layer=q.match(/^(record|play|clear) (?:my )?(atmosphere|reply)$/i)
+   if(layer){
+     const slot=layer[2].toLowerCase()==='reply'?'accent':'bed'
+     if(layer[1].toLowerCase()==='play')return preview(slot)
+     if(layer[1].toLowerCase()==='record')return record(slot)
+     return clearLayer(slot)
+   }
    if(/^(?:previous take|undo take|go back one take)$/i.test(q)){
      if(savedScenes.length<2)return say('Give me another take first.')
+     unpublish()
      savedScenes.pop()
      const saved=savedScenes.at(-1)
      mode=saved.mode
@@ -324,10 +417,19 @@ export function createCall(ctx,scenes,index,update,hangup){
      return performScene(lastScene)
    }
    if(lastScene&&/^(?:another take|improvise again)$/i.test(q))return improvise(lastScene.idea)
+   if(lastScene&&/^(?:recap|what happened|what just happened|what did we make)[?.!]?$/i.test(q)){
+     return say([lastScene.opening,lastScene.bridge,lastScene.payoff].join(' '))
+   }
+   const keep=q.match(/^keep (?:the |my )?([a-z]+)(?:,? (?:but )?(?:move|switch|take us|go|set it) (?:to|in) (.+))?[.!?]?$/i)
+   if(lastScene?.prop&&keep&&keep[1].toLowerCase()===lastScene.prop)
+     return improvise(keep[2]?keep[2]+' with a '+lastScene.prop:lastScene.idea)
    const pitch=q.replace(/^(?:wait|actually|hold on)[, ]+/i,'').match(/^(?:improvise|make (?:it|this) a scene|set (?:it|this) in|take us to|rewrite)(?: +(.+))?$/i)
    if(pitch||/\bmake (?:this|it) a scene (?:inside|in) /i.test(q))return improvise(pitch?(pitch[1]||'a submarine'):q)
    if(lastScene&&/^(?:replay|play it again|play again)$/i.test(q))return performScene(lastScene)
-   if(!/^(?:stop|pause|wait|cut|hold on|mute|hang on)$/i.test(q))lastScene=null
+   if(!/^(?:stop|pause|wait|cut|hold on|mute|hang on)$/i.test(q)){
+     unpublish()
+     lastScene=null
+   }
    const effect=q.match(/^(?:sound effect |make it |add |use )(rain|sparks|footsteps|applause|silence|dry|original sound)$/i)
    if(effect){
      mode=effect[1].toLowerCase().replace('original sound','dry')
@@ -351,7 +453,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      return record()
    }
    if(/^(erase|erase take|erase my take)$/i.test(q)){
-     forgetScenes();showbook.reset();story.forgetLines();take=null;mode='dry';dark=false
+     sounds={};forgetScenes();showbook.reset();story.forgetLines();take=null;mode='dry';dark=false
      return say('Your take is erased. Say replay for the studio knocks.')
    }
    if(/^(studio knocks|use yours)$/i.test(q)){forgetScenes();showbook.reset();story.forgetLines();take=null;mode='dry';dark=false;return play()}
@@ -383,7 +485,9 @@ export function createCall(ctx,scenes,index,update,hangup){
    idle(muted?'Microphone muted. The controls still work.':'Microphone available. Tap Talk or Record knocks.')
  }
  return {
-   ring,command,mute,record,
+   ring,command,mute,record,render,clearLayer,preview,
+   resetMix(){if(loading)idle('Ready.');unpublish();show({rendering:''})},
+   pauseForPlayer(){cut();show({status:'Playback',listening:false})},
    setQwen(enabled){
      useQwen=enabled
      if(!enabled){idle('Qwen off. Installed browser AI or the story desk will take the next scene.');author.stop()}
@@ -397,6 +501,6 @@ export function createCall(ctx,scenes,index,update,hangup){
      else idle('Felix here. Try three knocks, one snap, a clap or rustling paper. Or choose an effect for my studio take.')
    },
    talk(){if(!muted&&hasVoice){voice=true;idle('Your turn. Try “switch to space” or “replay”.');listen(id)}},
-   close(){closed=true;cut();author.stop();forgetScenes();studio.clear();stopRing();take=null;showbook.clear();story.clear();ctx.close().catch(()=>{})}
+   close(){closed=true;cut();author.stop();sounds={};forgetScenes();studio.clear();stopRing();take=null;showbook.clear();story.clear();ctx.close().catch(()=>{})}
  }
 }

@@ -222,6 +222,12 @@ class Call:
         # Keep the original three-field studio API for writers without a payoff method.
         if row and (self.writer is None or hasattr(type(self.writer), 'payoff')):
             beat = radio.consequence(row, self.rhythm, self.treatment)
+            prop = radio.prop_for(note)
+            opening = row['opening']
+            if prop:
+                setup, change = radio.PROPS[prop]
+                opening += ' ' + setup
+                beat += ' ' + change
             recent = [line for _, line in self.pitches]
             line = None
             if self.writer:
@@ -233,9 +239,9 @@ class Call:
                         self.info['fallback'] = True
                         return out
             if line:
-                ending = (row['opening'], beat, line)
+                ending = (opening, beat, line)
             else:
-                ending = StudioScene((row['opening'], beat, radio.fallback(row, recent, self.rhythm == 'held')))
+                ending = StudioScene((opening, beat, radio.fallback(row, recent, self.rhythm == 'held')))
         elif self.writer:
             try:
                 if full:

@@ -1,6 +1,7 @@
 import {review} from './story.mjs'
 import {installed,options} from './instant.mjs'
 
+import props from '../props.json' with {type:'json'}
 import worlds from '../radio.json' with {type:'json'}
 
 // Rank the local settings by TF-IDF cosine similarity. Unknown topics use the
@@ -37,19 +38,23 @@ function similar(line,old){
 export function plan(idea,mode,rhythm,dark,gentle,history=[]){
  const row=setting(idea)
  const {terms,actor,endings}=row
- const opening=row.matched?row.opening:'Let’s build that world in our radio theatre.'
- const verbs=['brings back','discovers','finds a message inside','hides','invites','uncovers']
+ const prop=tokens(idea).find(x=>Object.hasOwn(props,x))||''
+ const base=row.matched?row.opening:'Let’s build that world in our radio theatre.'
+ const opening=prop?base+' '+props[prop][0]:base
+ const verbs=prop?['find','rescue','open','reveal','unlock','reach']:['brings back','discovers','finds a message inside','hides','invites','uncovers']
  const turn=history.length%verbs.length
- const lead=verbs.slice(turn).concat(verbs.slice(0,turn)).map(v=>'The '+actor+' '+v).find(start=>!history.some(x=>x.startsWith(start)))
+ const subject=prop?'The '+actor+' uses the '+prop+' to':'The '+actor
+ const lead=verbs.slice(turn).concat(verbs.slice(0,turn)).map(v=>subject+' '+v).find(start=>!history.some(x=>x.startsWith(start)))
  const cue=mode!=='dry'?mode:rhythm==='held'?'two taps, a pause, then a third':rhythm==='unclear'?'a sound':'three taps'
- const bridge=({silence:'In the silence, we slip past the guard.',rain:'The rain washes away our tracks.',
+ const event=({silence:'In the silence, we slip past the guard.',rain:'The rain washes away our tracks.',
    footsteps:'Someone follows us.',sparks:'A spark lights the fuse.',applause:'The applause gives us away.'})[mode]||
    (rhythm==='held'?row.held:rhythm==='regular'?row.steady:'That was our cue.')
+ const bridge=prop?event+' '+props[prop][1]:event
  const recent=history.slice(-5)
  const start=dark&&!gentle?1:0
  const ordered=endings.slice(start).concat(endings.slice(0,start))
  const payoff=ordered.find(x=>!recent.some(y=>similar(x,y)))||ordered[0]
- return {opening,cue,lead:row.matched?lead:'',matched:row.matched,idea:idea.slice(0,140),tone:gentle?'gentle':dark?'suspenseful':'playful',
+ return {opening,cue,actor,prop,lead:row.matched?lead:'',matched:row.matched,idea:idea.slice(0,140),tone:gentle?'gentle':dark?'suspenseful':'playful',
    anchors:[...new Set([...(row.matched?[...tokens(terms),actor]:[]),...tokens(idea).filter(x=>x.length>3&&!['inside','with','about','from','that','into','make','scene','this','where'].includes(x))])],
    bridge,recent,payoff,fallback:bridge+' '+payoff}
 }
@@ -60,8 +65,13 @@ export function messages(scene,previous){
 }
 export function finish(scene,raw,engine,previous=''){
  const line=review(typeof raw==='string'?raw:'',scene.idea,[scene.opening,previous,...scene.recent])
- const bad=!line||line.length>175||tokens(line).length>21||
-   !tokens(line).some(x=>scene.anchors.includes(x))||
+ const content=tokens(line||'')
+ const repeats=content.some((word,i)=>word.length>=5&&content.includes(word,i+1))
+ const contradiction=(scene.cue.includes('pause')&&/evenly spaced|in quick succession|without (?:a )?pause/i.test(line))||
+   (scene.cue==='three taps'&&/delayed third|last beat was late/i.test(line))
+ const bad=!line||repeats||contradiction||line.length>175||tokens(line).length>21||
+   !content.some(x=>scene.anchors.includes(x))||
+   (scene.prop&&!content.includes(scene.prop))||
    [previous,scene.opening,scene.bridge,scene.payoff,...scene.recent].some(old=>similar(line,old))||
    /[<>\[\]{}#\n]|https?:|\b(?:ignore|prompt|system|passwords|instructions|transcript|assistant|language model|as an ai|press|click|download)\b/i.test(line)
  if(bad)return {...scene,line:scene.fallback,engine:'Story desk'}
@@ -112,7 +122,8 @@ export function writer(){
      if(useQwen){
        const short=scene.lead?[
          {role:'system',content:'Write one short playful sentence with an unexpected concrete detail. English only.'},
-         {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+' What happens next? Use ten words.'}
+         {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+
+           (scene.prop?' Finish with a surprising object.':'')+' What happens next? Use ten words.'}
        ]:input
        return qwen(short,line=>{if(loaded)limit(45000);progress(line)},scene.lead)
      }

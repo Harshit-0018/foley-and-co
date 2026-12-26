@@ -3,6 +3,7 @@ import audioop
 import base64
 import re
 from collections import deque
+from radio import prop_for
 from foley import RATE, FRAME
 
 
@@ -86,6 +87,11 @@ def respond(call, listener, audio):
         if not call.cue:
             return call.say('Press one to record your knocks or two to borrow mine.')
         return call.direct(genre)
+    keep = re.fullmatch(r'keep (?:the |my )?([a-z]+),? (?:but )?(?:move|switch|take us|go|set it) (?:to|in) (.+)', cue)
+    if keep and isinstance(call.custom, tuple):
+        current = next((idea for idea, line in reversed(call.pitches) if line == call.custom[-1]), '')
+        if prop_for(current) == keep[1]:
+            return call.improvise((keep[2][:120] + ' with a ' + keep[1]), full=True)
     if cue in ('previous take', 'undo take', 'go back one take') and call.pitches:
         return call.direct('undo')
     if cue in ('another take', 'improvise again'):

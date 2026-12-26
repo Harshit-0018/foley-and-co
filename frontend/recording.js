@@ -25,7 +25,7 @@ export async function remix(blob){
     return {urls:mixes.map(b=>URL.createObjectURL(b)),rhythm:timing(samples,context.sampleRate)}
   }finally{await context.close()}
 }
-function wav(track,rate){
+export function wav(track,rate){
   const buf=new ArrayBuffer(44+2*track.length), d=new DataView(buf)
   const tag=(at,s)=>[...s].forEach((c,i)=>d.setUint8(at+i,c.charCodeAt(0)))
   tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data')

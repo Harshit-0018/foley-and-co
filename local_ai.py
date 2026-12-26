@@ -143,18 +143,21 @@ class Writer:
 
     def payoff(self, note, row, beat, recent):
         """One short, bounded model turn for the phone. No raw audio enters the prompt."""
-        from radio import acceptable
+        from radio import acceptable, prop_for
         if not self.lock.acquire(blocking=False):
             return None
         try:
             actor = row['actor']
             verbs = ('discovers', 'brings back', 'finds a message inside', 'hides', 'invites', 'uncovers')
             verbs = verbs[len(recent):] + verbs[:len(recent)]
-            starts = ['The ' + actor + ' ' + verb + ' ' for verb in verbs]
+            prop = prop_for(note)
+            subject = f'With the {prop}, the {actor}' if prop else f'The {actor}'
+            starts = [subject + ' ' + verb + ' ' for verb in verbs]
             lead = next(prefix for prefix in starts if not any(x.startswith(prefix) for x in recent[-5:]))
             premise = re.sub('[^a-zA-Z ,.-]', '', note[:120])
+            focus = ' Reveal a new object in ten words.' if prop else ''
             prompt = ('<|im_start|>system\nWrite one short playful sentence with an unexpected concrete detail. English only.<|im_end|>\n'
-                      f'<|im_start|>user\nSetting: {premise}. {beat} What happens next?<|im_end|>\n'
+                      f'<|im_start|>user\nSetting: {premise}. {beat}{focus} What happens next?<|im_end|>\n'
                       f'<|im_start|>assistant\n{lead.rstrip()}')
             result = self.model.create_completion(prompt, seed=73+len(recent),
                 temperature=.76, repeat_penalty=1.15, max_tokens=23, stop=['\n','<|im_end|>'])
@@ -162,6 +165,10 @@ class Writer:
             if not isinstance(raw,str) or len(raw.split()) < 3 or not re.search(r'[.!?]',raw):
                 return None
             line = story_line(lead + raw.strip())
+            if line and prop and (len(line.split())<len(lead.split())+3 or prop not in re.findall('[a-z]+',line.lower())):
+                return None
+            if line and 'pause' in beat.lower() and re.search('quick succession|without a pause|evenly spaced',line.lower()):
+                return None
             return line if acceptable(line,row,recent) else None
         finally:
             self.lock.release()

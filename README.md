@@ -4,6 +4,30 @@
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Make a radio episode
+
+[Open the listening room](https://harshit-0018.github.io/foley-and-co/), then choose **Call Felix → Use buttons only → Produce a radio episode**.
+
+1. **Record up to three sounds.** Tap a signal, rustle paper for atmosphere and jingle keys for a reply. Each slot records two seconds. Solo a sound, replace it, or remove a layer. Skip recording to use the studio signal.
+2. **Start a submarine rescue** or type “Improvise a midnight train with a compass”. Try “Keep the compass, switch to a forest”. The setting changes and the prop stays in the story. Try a key, lantern, letter, umbrella, clock, bell or violin too.
+3. **Choose a take.** Replay the ending or ask for another. Add a sound artist name. Use the optional pronunciation box if the English voice needs help saying it.
+4. **Render episode** and preview the result. **Download WAV** saves the narrated story, sound cues and spoken credits as a 16 kHz mono file. Save it before ending the call or leaving the tab. Changing the mix invalidates the old preview. Clear recordings removes the in-memory sounds and preview. It cannot erase downloads.
+
+### How the episode is made
+
+The browser keeps two versions of the signal. Timed plays use a one-second insert. The episode keeps the natural rhythm and pitch, even when the director asks for a dramatic silence and the signal returns in the closing echo. The opening plays over your background sound. The reply enters just before the reveal.
+
+| Component | Responsibility |
+| --- | --- |
+| [Call session](frontend/callSession.mjs) | Owns the recording slots, scene history, cancellation and temporary preview |
+| [Improvisation](frontend/improvise.mjs) and [props](props.json) | Carry story objects across settings, check generated lines and select authored alternatives |
+| [Local voice](frontend/voice.mjs) and [worker](frontend/episode-worker.mjs) | Verify and run Flite in a browser worker, separate from the browser's live read-aloud voice |
+| [Mix](frontend/episode.mjs) | Sequence the accepted scene, mix the sounds, bound peaks and add credits |
+
+The first render fetches the pinned 21.5 MB Flite engine from jsDelivr or unpkg and verifies its SHA-256 digest. These hosts receive the engine request. The renderer sends no recordings, script or credits to them. Browser voice recognition is separate and may use online speech services. The optional Qwen download is independent. See [notices](demo/NOTICE.txt). The downloadable edition is available in the browser simulator. It does not require a paid API or initiate a telephone call.
+
+To rebuild both bundles, run `npm ci` then `npm run build` in `frontend`. From the root, run `node --test frontend/*.test.mjs`. For a full export test, start `python serve_demo.py`, then run `python production_check.py` in another terminal with Playwright Chromium installed. This test uses synthetic microphones and downloads the voice runtime.
+
 ## Improvise a scene with Felix
 
 Choose **Call Felix → Use buttons only → Improvise a scene → Submarine**. Or type “Improvise a submarine rescue” in the direction box. Felix sets the scene, plays your take or a studio cue, then delivers the twist. **Another take** asks for a different ending. **Replay** repeats the result without generating again. **Cut** cancels the turn.

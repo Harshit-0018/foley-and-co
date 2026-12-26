@@ -6,6 +6,13 @@ from pathlib import Path
 BANK = json.loads(Path(__file__).with_suffix('.json').read_text(encoding='utf-8'))
 
 
+PROPS = json.loads(Path(__file__).with_name('props.json').read_text(encoding='utf-8'))
+
+
+def prop_for(note):
+    return next((x for x in re.findall('[a-z]+', note.lower()) if x in PROPS), None)
+
+
 def words(text):
     return set(re.findall('[a-z]+', text.lower()))
 

@@ -32,8 +32,15 @@ export function analyze(samples){
  const size=Math.min(rate*2,audio.length-start)
  const clip=new Float32Array(rate)
  for(let i=0;i<rate;i++)clip[i]=audio[start+Math.floor(i*size/rate)]*.72/peak*Math.min(1,i/40,(rate-i)/40)
+ // The fixed-duration radio plays need a fitted insert. An original episode
+ // can keep every interval and pitch from the input, trimming only silence.
+ let end=start+size
+ while(end>start&&Math.abs(audio[end-1])<peak*.012)end--
+ const natural=audio.slice(start,Math.min(start+size,end+240))
+ for(let i=0;i<natural.length;i++)
+   natural[i]*=.72/peak*Math.min(1,i/40,(natural.length-i)/40)
  const timing=measure(audio,rate)
- return {clip,...timing,suggestion:choose(audio,timing.rhythm)}
+ return {clip,natural,...timing,suggestion:choose(audio,timing.rhythm)}
 }
 export async function mono(bytes){
  const ctx=new OfflineAudioContext(1,1,rate)

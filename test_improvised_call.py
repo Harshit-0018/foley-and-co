@@ -98,3 +98,18 @@ class ImprovisedCall(unittest.TestCase):
         self.assertIn('tree', self.call.custom[0])
         self.say('in provide erase')
         self.assertTrue(self.call.cue)
+
+    def test_prop_follows_a_new_setting_without_changing_audio(self):
+        original = self.call.cue
+        self.say('improvise a submarine with a compass')
+        self.assertIn('compass', self.call.custom[0])
+        self.say('keep the compass, switch to a midnight train')
+        self.assertIn('express', self.call.custom[0])
+        self.assertIn('compass', self.call.custom[1])
+        self.assertEqual(original, self.call.cue)
+        self.say('another take')
+        self.assertIn('compass', self.call.custom[0])
+        self.say('undo')
+        self.assertIn('compass', self.call.custom[0])
+        digit(self.call, '0')
+        self.assertFalse(self.call.pitches)

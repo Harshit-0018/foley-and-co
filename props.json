@@ -1,0 +1,10 @@
+{
+  "compass": ["The compass needle points straight down.", "The compass turns toward the sound."],
+  "key": ["A tiny key hangs from my collar.", "The key turns in an invisible lock."],
+  "letter": ["A sealed letter has our names on it.", "The seal cracks. A map slides out."],
+  "clock": ["My pocket clock has no hands.", "The clock starts counting backwards."],
+  "umbrella": ["An open umbrella floats above our heads.", "The umbrella catches a falling star."],
+  "bell": ["A silver bell waits in a velvet box.", "The bell rings without a clapper."],
+  "lantern": ["Our last lantern is nearly out.", "The lantern throws a second shadow."],
+  "violin": ["A violin lies in a case of ice.", "The strings snap the ice in half."]
+}
