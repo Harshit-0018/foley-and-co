@@ -277,7 +277,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      listen(n)
    }catch{if(valid(n)&&!request?.signal.aborted)idle('Couldn’t load the scene. Tap Replay to retry.')}
  }
- async function record(slot='lead'){
+ async function record(slot='lead',seconds=2){
    if(muted||!canRecord)return
    const n=cut()
    show({status:'Microphone',line:'Allow microphone access. Knock, clap, snap or rustle paper after the beep.',listening:false,notice:''})
@@ -298,7 +298,7 @@ export function createCall(ctx,scenes,index,update,hangup){
        try{
          const samples=await mono(await new Blob(chunks,{type:r.mimeType}).arrayBuffer())
          if(!valid(n))return
-         const next=analyze(samples)
+         const next=analyze(samples,seconds)
          unpublish()
          if(slot==='bed'||slot==='accent'){
            sounds[slot]=next.natural
@@ -322,7 +322,7 @@ export function createCall(ctx,scenes,index,update,hangup){
        try{
          r.start()
          show({status:'Recording',line:slot==='lead'?'Knock, snap, clap or rustle paper now.':roles[slot]+' · Make your sound now.'})
-         timer=setTimeout(()=>{if(valid(n))stopMic()},2000)
+         timer=setTimeout(()=>{if(valid(n))stopMic()},seconds*1000)
        }catch{idle('Couldn’t start recording. Try studio knocks.')}
      },220)
    }catch{if(valid(n))idle('Microphone unavailable. Tap Studio knocks to play without recording.')}
@@ -478,6 +478,34 @@ export function createCall(ctx,scenes,index,update,hangup){
    if(target>=0){index=target;return play()}
    say(story.reply(index,q,take?.rhythm),null,q)
  }
+ function keypad(key){
+   if(!started||closed||!/^([0-9*#])$/.test(key))return
+   cut()
+   const pos='123456789*0#'.indexOf(key)
+   tone([697,770,852,941][Math.floor(pos/3)],0,.075)
+   tone([1209,1336,1477][pos%3],0,.075)
+   if(key==='1')return record('lead',3)
+   if(key==='0'){
+     voice=false
+     story.clear()
+     return command('Erase take')
+   }
+   if(key==='#'){
+     if(!hasVoice||muted)return
+     voice=!voice
+     idle(voice?'Listening. Try “improvise a submarine rescue”.':'Voice off. Use the keypad or type a direction.')
+     if(voice)listen(id)
+     return
+   }
+   if(key==='2'){
+     sounds={}
+     return command('Studio knocks')
+   }
+   if(key==='3')return command('Replay')
+   if(key==='*')return command('Cut')
+   if(key==='9')return command(dark?'Original':'After dark')
+   return command(['mystery','comedy','fantasy','western','space'][Number(key)-4])
+ }
  function mute(){
    muted=!muted
    if(muted&&source){stopMic();show({listening:false,notice:'Microphone muted.'});return}
@@ -485,7 +513,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    idle(muted?'Microphone muted. The controls still work.':'Microphone available. Tap Talk or Record knocks.')
  }
  return {
-   ring,command,mute,record,render,clearLayer,preview,
+   ring,command,keypad,mute,record,render,clearLayer,preview,
    resetMix(){if(loading)idle('Ready.');unpublish();show({rendering:''})},
    pauseForPlayer(){cut();show({status:'Playback',listening:false})},
    setQwen(enabled){

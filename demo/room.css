@@ -183,3 +183,12 @@ dialog.phone{box-sizing:border-box;max-height:94dvh;width:min(94vw,456px);border
 .production .master{background:#203e37;padding:12px;border-radius:10px;overflow-wrap:anywhere}
 .production .master strong{font:600 21px Fraunces;color:#ffdfa7}
 .production a{display:inline-block;color:#16392e;background:#b0edc0;font-weight:bold;padding:10px 14px;border-radius:22px;text-decoration:none}
+
+.phone .handset{margin:12px auto;padding:12px;background:#1c3e37;border-radius:14px;text-align:left}
+.handset summary{font-weight:bold;cursor:pointer;color:#ffdfae}
+.phone .handset p{font-size:14px;margin:10px 0}
+.handset div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.phone .handset button{margin:0;padding:6px 0;border-radius:12px;font-size:12px;color:#fff9eb}
+.handset b{display:block;font:600 20px Fraunces}
+.phone .handset button:is(:hover,[aria-pressed=true]){background:#bce9cc;color:#143c31}
+.phone .handset small{display:block;margin-top:10px;font-size:13px;line-height:1.4;color:#d5e8df;text-transform:none;letter-spacing:0}

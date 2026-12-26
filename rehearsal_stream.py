@@ -8,8 +8,8 @@ from foley import decode
 from studio import Call, WINDOW
 from foley import FRAME, RATE
 
-PROMPT = 'Felix here! Press one. Knock three times or rustle paper for rain. You have three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Pound toggles voice chat.'
-GUIDE = 'Voice chat on. Say add sparks, use original sound, or make it a courtroom. Press zero to erase and stop listening.'
+PROMPT = 'Felix here! Press one to record three knocks, or two to borrow mine. Press pound to speak. Zero erases your take.'
+GUIDE = 'I am listening. Try submarine rescue, then say another take. Press pound to stop listening.'
 KEYS = 'Press one. Knock three times or rustle paper for rain. You have three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Star stops. Zero erases.'
 
 
@@ -25,6 +25,11 @@ class RehearsalStream:
         self.call.welcome = PROMPT if listener else KEYS
         self.playback = None
         self.sequence = 0
+        # Local counters only. Never retain caller identities, audio or transcripts.
+        self.metrics = dict(turns=0, clears=0, marks=0, stale_marks=0,
+                            cancelled=0, timed_out=0, frames=0, missing_samples=0, last_first_frame_ms=None)
+        self.turn_timeout = 24
+        self.retry_audio = None
 
     async def abandon(self):
         if self.job:
@@ -36,33 +41,50 @@ class RehearsalStream:
             self.job = None
 
     async def interrupt(self, send):
+        busy = self.job is not None and not self.job.done()
+        if busy:
+            self.metrics['cancelled'] += 1
         await self.abandon()
         await self.cancel()
-        if self.call.pending:
+        if self.call.pending or busy:
+            self.metrics['clears'] += 1
             await send(self.call.send('clear'))
         self.call.pending = None
         self.call.buffer = b''
         self.call.state = 'ready'
 
-    async def answer(self, audio, send):
+    async def answer(self, audio, send, render=None):
+        began = time.monotonic()
         # Cancelled CPU jobs can finish privately but cannot revive an old turn.
         draft = copy.copy(self.call)
-        for key in ('director','dialogue','history','layers','_audio','info'):
+        for key in ('director','dialogue','history','layers','_audio','info','pitches'):
             setattr(draft,key,copy.deepcopy(getattr(self.call,key)))
         if getattr(draft.voice, "__self__", None) is self.call:
             draft.voice = draft.narrate
+        self.metrics['turns'] += 1
         try:
-            events = await asyncio.to_thread(respond,draft,self.listener,audio)
-        except (ValueError, RuntimeError, OSError):
-            # A failed turn must not replace a good cue or mutate the next session.
-            events = await asyncio.to_thread(draft.say, 'I lost that line. Please try again.')
-            self.call.pending, self.call.serial, self.call.state = draft.pending, draft.serial, draft.state
-            self.playback = asyncio.create_task(self.play(events,send))
+            async with asyncio.timeout(self.turn_timeout):
+                if render is None:
+                    events = await asyncio.to_thread(respond,draft,self.listener,audio)
+                else:
+                    method, arg = render
+                    action = draft.say if method == 'say' else draft.perform
+                    events = await asyncio.to_thread(action, arg)
+        except (ValueError, RuntimeError, OSError, TimeoutError, TypeError, IndexError, KeyError) as error:
+            if isinstance(error, TimeoutError):
+                self.metrics['timed_out'] += 1
+            # A timed-out native worker may still own its draft. Never touch it again.
+            # Reuse a pre-rendered, fixed recovery line rather than waiting on the same model.
+            if self.retry_audio:
+                events = self.call.play(self.retry_audio)
+                self.playback = asyncio.create_task(self.play(events,send,began))
+            else:
+                self.call.state = 'ready'
             return
         self.call.__dict__.update(draft.__dict__)
         if getattr(self.call.voice, "__self__", None) is draft:
             self.call.voice = self.call.narrate
-        self.playback = asyncio.create_task(self.play(events,send))
+        self.playback = asyncio.create_task(self.play(events,send,began))
 
     async def cancel(self):
         if self.playback:
@@ -73,13 +95,18 @@ class RehearsalStream:
                 pass
             self.playback = None
 
-    async def play(self, events, send):
+    async def play(self, events, send, began=None):
         due = time.monotonic()
         for item in events:
             if item['event'] == 'media':
                 await asyncio.sleep(max(0, due-time.monotonic()))
                 due = max(due + FRAME / RATE, time.monotonic() + .010)
             await send(item)
+            if item['event']=='media':
+                self.metrics['frames'] += 1
+                if began is not None:
+                    self.metrics['last_first_frame_ms'] = round((time.monotonic()-began)*1000)
+                    began = None
 
     def process(self, msg):
         if msg['event'] == 'dtmf' and msg['dtmf']['digit'] == '#':
@@ -114,27 +141,44 @@ class RehearsalStream:
                 if event == 'stop':
                     break
                 if event == 'media':
+                    gap = msg.get('_missing_samples',0)
+                    if not isinstance(gap,int) or not 0 <= gap <= 1600:
+                        raise ValueError('Invalid media gap')
+                    self.metrics['missing_samples'] += gap
                     if c.state != 'recording':
                         if self.chat:
                             media = msg['media']
                             if media.get('track') != 'inbound' or len(media['payload'])>4096:
                                 raise ValueError('Invalid voice frame')
-                            for kind, audio in self.window.push(decode([media['payload']])):
+                            for kind, audio in self.window.push(bytes(2*gap)+decode([media['payload']])):
                                 if kind == 'interrupt':
                                     await self.interrupt(send)
                                 else:
                                     self.job = asyncio.create_task(self.answer(audio,send))
                         continue
+                    if gap:
+                        c.buffer += bytes(min(2*gap,WINDOW-len(c.buffer)))
                     if msg['media'].get('track') != 'inbound':
                         raise ValueError('Expected caller track')
-                if event == 'start' or event == 'dtmf' or (
-                        event == 'media' and len(c.buffer) >= WINDOW - 6144):
-                    events = await asyncio.to_thread(self.process, msg)
-                else:
+                if event == 'mark':
+                    name = msg['mark']['name']
+                    if not isinstance(name,str) or not name:
+                        raise ValueError('Invalid mark')
+                    key = 'marks' if name == c.pending else 'stale_marks'
+                    self.metrics[key] += 1
+                # Consume the input synchronously. Only speech and mixing may run late.
+                c.defer_render = True
+                try:
                     events = self.process(msg)
+                finally:
+                    c.defer_render = False
                 if events:
                     await self.cancel()
-                    self.playback = asyncio.create_task(self.play(events, send))
+                    for item in events:
+                        if isinstance(item, tuple):
+                            self.job = asyncio.create_task(self.answer(None,send,item))
+                        else:
+                            await send(item)
         finally:
             self.window.reset()
             self.chat = False

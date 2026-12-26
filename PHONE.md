@@ -2,6 +2,21 @@
 
 **Status — disabled.** This code prepares one inbound test. It has never dialed a number, connected to the public Twilio service or verified a credit balance. Keep it disconnected while spending must stay at zero. Getting credits alone is insufficient to rule out a charge for a number, hosting, caller airtime or other services.
 
+## Verify the phone path locally
+
+Run these checks with Python 3.12, the pilot dependencies and the OpenSSL CLI. The second command also needs the local models described below and FFmpeg with Flite.
+
+```sh
+python phone_preflight.py --tls
+python phone_preflight.py --models --tls
+```
+
+The encrypted test uses a disposable loopback certificate, synthetic credentials, a signed HTTPS webhook and a secure WebSocket. With models enabled it sends a three-knock take, interrupts playback, speaks a submarine pitch, checks the returned audio and story, acknowledges playback, erases the take and hangs up. It cannot validate a public reverse proxy, carrier audio or real Twilio delivery.
+
+The adapter prepares fixed lines at startup. It keeps reading input while a reply renders, discards interrupted replies and uses a retry line after a 24-second processing timeout. A cancelled worker can finish computing privately. Session counters track missing audio samples, interruptions and stale playback acknowledgments. For speech, `last_first_frame_ms` measures time from the end of speech detection to the first outbound frame, excluding caller network and handset delay.
+
+For the separate browser rehearsal, run `python serve_demo.py` and then `python keypad_check.py` with Playwright and Chromium installed. The test supplies a synthetic microphone and mocked browser speech controls at two viewport widths. The browser keypad never connects to the pilot.
+
 ## One take, two scenes
 
 This sequence is implemented in the offline phone rehearsal. The live pilot stays disabled by default.
@@ -10,7 +25,7 @@ This sequence is implemented in the offline phone rehearsal. The live pilot stay
 2. Press **5** for the courtroom or **8** for space. The same recording becomes a gavel or launch code. **3** replays, **9** switches endings manually and **0** erases the session content and disables chat.
 3. With a listener installed, press **#** to enable speech. Try “Wait, make it a courtroom”, “Turn my knocks into a launch code” or “How did I do?” The timing note describes the original selection even after a manual switch. Recording and erasure remain keypad actions.
 
-The browser records two seconds and the phone records three. Both measure onsets in 10 ms frames. The phone uses its own scripts and synthesized narration. The local studio retains manual ending control.
+The standard browser recorder uses two seconds. Keypad 1 and the phone use three. Both measure onsets in 10 ms frames. The phone uses its own scripts and synthesized narration. The local studio retains manual ending control.
 
 Run `python -m unittest test_phone_story test_rhythm_parity` with Node on PATH to compare synthetic input with the browser classifier. The default preflight below also passes a delayed take through a signed local session and checks the returned caller audio across two scenes with a silent test narrator.
 

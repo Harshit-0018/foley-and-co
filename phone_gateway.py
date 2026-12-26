@@ -10,6 +10,30 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSoc
 from rehearsal_stream import RehearsalStream
 
 
+class InboundClock:
+    """Maintain 8 kHz presentation time across short missing inbound intervals."""
+    def __init__(self):
+        self.chunk = 0
+        self.end = None
+
+    def advance(self, media):
+        payload = media['payload']
+        if (media.get('track') != 'inbound' or not isinstance(payload,str)
+                or not 4 <= len(payload) <= 4096 or len(payload)%4
+                or not re.fullmatch(r'[A-Za-z0-9+/]+={0,2}', payload)):
+            raise ValueError('Invalid inbound frame')
+        for field in ('chunk','timestamp'):
+            if not re.fullmatch('[0-9]{1,12}', media[field]):
+                raise ValueError('Invalid media clock')
+        chunk, start = int(media['chunk']), int(media['timestamp'])*8
+        if chunk <= self.chunk or (self.end is not None and start < self.end-7):
+            raise ValueError('Non-monotonic media')
+        gap = 0 if self.end is None else max(0, start-self.end)
+        self.chunk = chunk
+        self.end = start + len(payload)//4*3 - payload.count('=')
+        return gap
+
+
 def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilot=None):
     """One process, finite test allowance. No outbound API or account operations."""
     from twilio.request_validator import RequestValidator
@@ -69,13 +93,19 @@ def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilo
         await ws.accept()
 
         async def incoming():
+            clock = InboundClock()
             started = False
             connected = False
             while True:
                 # Local speech generation can outlast an ordinary idle interval.
                 thinking = adapter.job is not None and not adapter.job.done()
                 idle = 35 if thinking else 15
-                raw = await asyncio.wait_for(ws.receive_text(),timeout=idle if started else 5)
+                packet = await asyncio.wait_for(ws.receive(),timeout=idle if started else 5)
+                if packet['type']=='websocket.disconnect':
+                    raise WebSocketDisconnect(packet.get('code',1000))
+                raw = packet.get('text')
+                if not isinstance(raw,str):
+                    raise ValueError('Expected JSON text')
                 if len(raw)>8192:
                     raise ValueError
                 msg = json.loads(raw)
@@ -108,6 +138,18 @@ def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilo
                     raise ValueError
                 if event=='dtmf' and msg['dtmf'].get('track') not in (None,'inbound_track','inbound'):
                     raise ValueError
+                if pilot and event=='media':
+                    gap = clock.advance(msg['media'])
+                    # Keep the caller's timing intact. Never classify a long dropout as a pause.
+                    if gap and (adapter.call.state=='recording' or adapter.chat):
+                        if gap > 1600:
+                            raise ValueError('Discontinuous audio')
+                        msg['_missing_samples'] = gap
+                    else:
+                        msg.pop('_missing_samples',None)
+                if pilot and event=='stop' and 'stop' in msg:
+                    if msg['stop']['callSid']!=sid or msg['stop']['accountSid']!=pilot.account:
+                        raise ValueError('Unexpected stop identity')
                 yield msg
                 if event == 'stop':
                     return

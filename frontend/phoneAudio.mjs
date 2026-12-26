@@ -22,14 +22,14 @@ export function phoneTrack(samples){
  }
  return out
 }
-export function analyze(samples){
+export function analyze(samples,seconds=2){
  const audio=phoneTrack(samples)
  let peak=0,first=-1
  for(const x of audio)peak=Math.max(peak,Math.abs(x))
  if(peak<.006)throw Error('Too quiet. Try a closer tap or use studio knocks.')
  first=audio.findIndex(x=>Math.abs(x)>peak*.1)
  const start=Math.max(0,first-240)
- const size=Math.min(rate*2,audio.length-start)
+ const size=Math.min(rate*seconds,audio.length-start)
  const clip=new Float32Array(rate)
  for(let i=0;i<rate;i++)clip[i]=audio[start+Math.floor(i*size/rate)]*.72/peak*Math.min(1,i/40,(rate-i)/40)
  // The fixed-duration radio plays need a fitted insert. An original episode

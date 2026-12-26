@@ -44,16 +44,26 @@ class Pilot:
 
 
 def load_sessions():
+    from rehearsal_stream import PROMPT, GUIDE, KEYS
+    from radio import BANK, consequence
     from local_ai import Writer
     from speech import Listener
     from neural_voice import Narrator
     writer,listener,voice=Writer(),Listener(),Narrator()
-    # Warm the first spoken prompt before accepting a call.
-    from rehearsal_stream import PROMPT
-    welcome=voice(PROMPT)
+    # Only precompute published dialogue. No transcript, generated ending or caller
+    # recording ever enters this table. Startup finishes before the webhook opens.
+    fixed=[PROMPT, GUIDE, KEYS]
+    for row in BANK:
+        fixed.extend([row['opening'], row['steady'], consequence(row,'held','dry')])
+    ready={line:voice(line) for line in fixed}
     def narrate(line):
-        return welcome if line==PROMPT else voice(line)
-    return lambda: RehearsalStream(Call(voice=narrate,writer=writer),listener)
+        return ready[line] if line in ready else voice(line)
+    retry=voice('I lost that line. Press three to replay or zero to erase.')
+    def session():
+        adapter=RehearsalStream(Call(voice=narrate,writer=writer),listener)
+        adapter.retry_audio=retry
+        return adapter
+    return session
 
 
 def create_app():

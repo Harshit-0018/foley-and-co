@@ -4,6 +4,12 @@
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Rehearse the phone controls
+
+[Open the studio](https://harshit-0018.github.io/foley-and-co/) → **Call Felix** → **Use buttons only** → **Rehearse the phone keypad**. Press **2** to borrow the studio sound, **5** to hear it in court and **8** to send it into space. Try **9** for the other ending. To use your own sound, press **1**, allow the microphone and tap three times in three seconds.
+
+The keypad runs in your browser. It places no call. Voice controls depend on browser support. The [inbound phone pilot](PHONE.md) stays disabled.
+
 ## Make a radio episode
 
 [Open the listening room](https://harshit-0018.github.io/foley-and-co/), then choose **Call Felix → Use buttons only → Produce a radio episode**.

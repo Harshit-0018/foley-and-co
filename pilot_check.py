@@ -92,10 +92,13 @@ def run(real=False):
                     def key(digit):
                         push('dtmf',dtmf=dict(track='inbound_track',digit=digit))
 
+                    packet_count = 0
                     def send_audio(pcm):
-                        for i,payload in enumerate(packets(pcm)):
+                        nonlocal packet_count
+                        for payload in packets(pcm):
+                            packet_count+=1
                             push('media',media=dict(track='inbound',payload=payload,
-                                                  timestamp=str(i*20),chunk=str(i+1)))
+                                                  timestamp=str((packet_count-1)*20),chunk=str(packet_count)))
 
                     def until(event):
                         frames=[]

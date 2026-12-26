@@ -73,6 +73,7 @@ def render(genre, cue, voice=speak):
 class Call:
     def __init__(self, voice=speak, welcome=WELCOME, writer=None):
         self.rhythm_endings = False
+        self.defer_render = False
         self.writer = writer
         self.welcome = welcome
         self.engine = voice
@@ -148,10 +149,14 @@ class Call:
             self.send('mark', mark={'name': self.pending})]
 
     def say(self, line):
+        if self.defer_render:
+            return [('say', line)]
         self.info = {'lines': [line]}
         return self.play(self.voice(line))
 
     def perform(self, replay=False):
+        if self.defer_render:
+            return [('perform', replay)]
         pcm, self.info = compose(self.director, self.cue, self.voice, self.custom, self.layers, self.rhythm, self.treatment)
         if self.rhythm_endings:
             self.info['treatment'] = self.treatment

@@ -1,3 +1,4 @@
+import Keypad from './Keypad'
 import Production from './Production'
 import {treatments} from './soundDesk.mjs'
 import {useEffect,useRef,useState} from 'react'
@@ -87,6 +88,7 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send('Replay')}>Replay</button>
      <button onClick={()=>send(view.dark?'Original':'After dark')}>{view.dark?'Original':'After dark'}</button>
     </div>
+    <Keypad session={session} voice={voice} muted={muted} canRecord={canRecord} canTalk={hasVoice}/>
     <Production session={session} view={view} enabled={canRecord&&!muted}/>
     <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button><button onClick={()=>send(index===1?'Launch code':'Gavel')}>{index===1?'Make it a launch code':'Make it a gavel'}</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
     <div className="callIdeas">{take&&<button onClick={()=>send('Quick show')}>Quick show with my take</button>}<button onClick={()=>send('Bring it back')}>Connect scenes</button><button onClick={()=>send('Credits')}>Roll credits</button></div>
