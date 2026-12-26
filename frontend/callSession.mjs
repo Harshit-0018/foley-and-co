@@ -18,6 +18,8 @@ export function createCall(ctx,scenes,index,update,hangup){
  let loading=null
  const showbook=production()
  const author=writer()
+ const recent=[],savedScenes=[]
+ function forgetScenes(){recent.length=0;savedScenes.length=0;lastScene=null}
  let lastScene=null,useQwen=false
  let cueAt=Infinity,playingGenre
  function rememberCue(){
@@ -26,7 +28,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
- const show=patch=>{if(!closed)update({hasScene:!!lastScene,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
+ const show=patch=>{if(!closed)update({hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
  function stopMic(){
    clearTimeout(listenLimit)
    const old=rec
@@ -225,7 +227,7 @@ export function createCall(ctx,scenes,index,update,hangup){
          const next=analyze(samples)
          next.beat=beatNote(next,take)
          showbook.reset()
-         lastScene=null
+         forgetScenes()
          mode=next.suggestion
          take=next
          story.forgetLines()
@@ -273,10 +275,10 @@ export function createCall(ctx,scenes,index,update,hangup){
          source=null
          if(voice&&!muted){
            say(scene.line)
-           show({notice:scene.engine+' · Say “another take” or “replay”.'})
+           show({notice:scene.engine+(scene.reason?' · '+scene.reason:'')+' · Say “another take” or “replay”.'})
          }else{
            idle(scene.opening+' '+scene.line)
-           show({notice:scene.engine+' · Try another take or replay.'})
+           show({notice:scene.engine+(scene.reason?' · '+scene.reason:'')+' · Try another take or replay.'})
          }
        }
        node.start();listen(turn)
@@ -291,12 +293,15 @@ export function createCall(ctx,scenes,index,update,hangup){
    const progress=line=>{if(valid(n)&&!request.signal.aborted)show({line})}
    show({status:'Improvising',line:useQwen?'Preparing Qwen…':'Checking for an installed language model…',notice:'',listening:false})
    listen(n)
-   const draft=plan(idea,mode,take?.rhythm,dark,showbook.gentle)
+   const draft=plan(idea,mode,take?.rhythm,dark,showbook.gentle,recent)
    const scene=await author.write(draft,lastScene?.line||'',useQwen,request.signal,progress)
    if(!valid(n)||request.signal.aborted)return
    loading=null
-   if(lastScene?.line===scene.line&&scene.engine==='Story desk')
-     scene.line=showbook.gentle?'The whole cast whispers an invitation to tea.':plan(idea,mode,take?.rhythm,!dark,false).fallback
+   recent.push(scene.payoff)
+   if(recent.length>5)recent.shift()
+   if(scene.engine!=='Story desk')scene.line=scene.bridge+' '+scene.line
+   savedScenes.push({scene,mode})
+   if(savedScenes.length>5)savedScenes.shift()
    lastScene=scene
    return performScene(scene)
  }
@@ -310,6 +315,14 @@ export function createCall(ctx,scenes,index,update,hangup){
    const q=direction(raw.slice(0,180),story.options(index))
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
+   if(/^(?:previous take|undo take|go back one take)$/i.test(q)){
+     if(savedScenes.length<2)return say('Give me another take first.')
+     savedScenes.pop()
+     const saved=savedScenes.at(-1)
+     mode=saved.mode
+     lastScene=saved.scene
+     return performScene(lastScene)
+   }
    if(lastScene&&/^(?:another take|improvise again)$/i.test(q))return improvise(lastScene.idea)
    const pitch=q.replace(/^(?:wait|actually|hold on)[, ]+/i,'').match(/^(?:improvise|make (?:it|this) a scene|set (?:it|this) in|take us to|rewrite)(?: +(.+))?$/i)
    if(pitch||/\bmake (?:this|it) a scene (?:inside|in) /i.test(q))return improvise(pitch?(pitch[1]||'a submarine'):q)
@@ -320,7 +333,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      mode=effect[1].toLowerCase().replace('original sound','dry')
      return play(null,0,true)
    }
-   if(/^forget me$/i.test(q))showbook.clear()
+   if(/^forget me$/i.test(q)){forgetScenes();showbook.clear()}
    showbook.react(q)
    if(/^(?:roll (?:the )?credits|credits|wrap it up|that.s a wrap)$/i.test(q))return credits()
    if(/^(?:quick show|start the show|show me how)$/i.test(q))return play(null,1)
@@ -338,10 +351,10 @@ export function createCall(ctx,scenes,index,update,hangup){
      return record()
    }
    if(/^(erase|erase take|erase my take)$/i.test(q)){
-     showbook.reset();story.forgetLines();take=null;mode='dry';dark=false
+     forgetScenes();showbook.reset();story.forgetLines();take=null;mode='dry';dark=false
      return say('Your take is erased. Say replay for the studio knocks.')
    }
-   if(/^(studio knocks|use yours)$/i.test(q)){showbook.reset();story.forgetLines();take=null;mode='dry';dark=false;return play()}
+   if(/^(studio knocks|use yours)$/i.test(q)){forgetScenes();showbook.reset();story.forgetLines();take=null;mode='dry';dark=false;return play()}
    if(/^(play|replay|play again|play it again|play the scene)$/i.test(q))return play()
    if(/^(after dark|darker ending|make it darker|original|original ending|less scary)$/i.test(q)){
      dark=!/original|less scary/i.test(q);return play()
@@ -384,6 +397,6 @@ export function createCall(ctx,scenes,index,update,hangup){
      else idle('Felix here. Try three knocks, one snap, a clap or rustling paper. Or choose an effect for my studio take.')
    },
    talk(){if(!muted&&hasVoice){voice=true;idle('Your turn. Try “switch to space” or “replay”.');listen(id)}},
-   close(){closed=true;cut();author.stop();lastScene=null;studio.clear();stopRing();take=null;showbook.clear();story.clear();ctx.close().catch(()=>{})}
+   close(){closed=true;cut();author.stop();forgetScenes();studio.clear();stopRing();take=null;showbook.clear();story.clear();ctx.close().catch(()=>{})}
  }
 }

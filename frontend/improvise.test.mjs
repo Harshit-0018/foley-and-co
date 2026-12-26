@@ -51,3 +51,47 @@ test('Qwen loads once, takes new turns, and terminates at hangup',async()=>{
  assert.deepEqual([loads,stops],[1,1])
  delete globalThis.Worker
 })
+
+test('six takes stay distinct in every setting, including gentle mode',()=>{
+ for(const idea of ['submarine','forest','train','courtroom','dragon','space','bakery','theatre']){
+   const recent=[]
+   for(let i=0;i<6;i++){
+     const draft=plan(idea,'dry','held',true,true,recent)
+     const output=finish(draft,null)
+     assert.equal(output.engine,'Story desk')
+     assert.ok(!recent.includes(output.payoff))
+     recent.push(output.payoff)
+   }
+ }
+})
+test('the cue controls the plot even if a model ignores timing',()=>{
+ const normal=plan('submarine','dry','regular',false,false)
+ assert.match(normal.bridge,/lifeboat/)
+ assert.match(scene.bridge,/hatch/)
+ assert.notEqual(scene.bridge,normal.bridge)
+ assert.match(plan('bakery on a glacier','dry','unclear').opening,/bakery/)
+ assert.doesNotMatch(plan('forest','dry','unclear').cue,/tap/)
+})
+test('drop unrelated replies and reused endings, even with punctuation changes',()=>{
+ const prior='A dolphin delivers a telegram from the missing submarine!'
+ const draft=plan('submarine','dry','held',true,false,[prior])
+ assert.equal(finish(draft,'The baker sells a dozen cupcakes.','Qwen2.5').engine,'Story desk')
+ assert.equal(finish(draft,line,'Qwen2.5').engine,'Story desk')
+ assert.deepEqual(JSON.parse(messages(draft,'')[1].content).avoid,[prior])
+})
+test('cut while downloading discards late worker output',async()=>{
+ let worker,stops=0
+ globalThis.Worker=class{
+   constructor(){worker=this}
+   postMessage(){}
+   terminate(){stops++}
+ }
+ try{
+   const c=new AbortController()
+   const pending=writer().write(scene,'',true,c.signal,()=>assert.fail('late progress'))
+   c.abort()
+   worker.onmessage({data:{ready:true}})
+   assert.equal((await pending).engine,'Story desk')
+   assert.equal(stops,1)
+ }finally{delete globalThis.Worker}
+})

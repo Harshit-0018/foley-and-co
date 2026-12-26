@@ -47,3 +47,54 @@ class ImprovisedCall(unittest.TestCase):
         self.assertFalse(c.custom)
         digit(c,'0')
         self.assertFalse(c.cue or c.history)
+
+    def test_retake_memory_and_erase(self):
+        self.say('improvise a submarine')
+        outcomes = [self.call.custom[-1]]
+        for _ in range(5):
+            self.say('another take')
+            outcomes.append(self.call.custom[-1])
+        self.assertEqual(len(set(outcomes)), 6)
+        self.assertEqual(len(self.call.pitches), 5)
+        self.say('undo')
+        self.assertEqual(self.call.custom[-1], outcomes[-2])
+        self.say('replay')
+        self.assertEqual(self.call.custom[-1], outcomes[-2])
+        digit(self.call, '0')
+        self.assertFalse(self.call.pitches)
+
+    def test_new_cue_changes_consequence_and_drops_old_pitch(self):
+        self.say('improvise a submarine')
+        self.assertIn('hatch', self.call.custom[1])
+        digit(self.call, '1')
+        feed(self.call, take([200, 450, 700]).ljust(WINDOW, b'\0'))
+        self.assertFalse(self.call.pitches)
+        self.say('improvise a submarine')
+        self.assertIn('lifeboat', self.call.custom[1])
+
+    def test_short_writer_and_failed_turn(self):
+        class Short:
+            def payoff(self, note, row, beat, recent):
+                if recent:
+                    raise RuntimeError()
+                return 'The baker folds a map into the dough.'
+        self.call.writer = Short()
+        self.say('improvise a bakery on a glacier')
+        self.assertEqual(self.call.info['source'], 'AI + cue')
+        kept = self.call.custom
+        self.say('another take')
+        self.assertEqual(self.call.custom, kept)
+        self.assertTrue(self.call.info['fallback'])
+
+    def test_narrow_telephone_transcription_repairs(self):
+        self.say('in provide the submarine rescue')
+        original = self.call.custom
+        self.assertIn('submarine', original[0])
+        self.say('in provide the midnight drain')
+        self.assertIn('express', self.call.custom[0])
+        self.say('previous cake')
+        self.assertEqual(self.call.custom, original)
+        self.say('forest secret')
+        self.assertIn('tree', self.call.custom[0])
+        self.say('in provide erase')
+        self.assertTrue(self.call.cue)

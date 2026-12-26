@@ -90,7 +90,7 @@ export default function Call({i,onOpen,onClose,disabled}){
     <div className="callIdeas">{take&&<button onClick={()=>send('Quick show')}>Quick show with my take</button>}<button onClick={()=>send('Bring it back')}>Connect scenes</button><button onClick={()=>send('Credits')}>Roll credits</button></div>
     <details className="callFine">
      <summary style={{cursor:'pointer',color:'#a5e4bf',fontWeight:700}}>Improvise a scene</summary>
-     <p>Use your take or studio knocks. Try a setting below or type “Improvise a submarine rescue” in the direction box.</p>
+     <p>Knock three times. Then try Submarine. Record again and wait before the last knock to change what opens underwater. Or use studio knocks.</p>
      <label><input type="checkbox" onChange={e=>session.current.setQwen(e.target.checked)}/> Use Qwen2.5 on this device · ~540 MB on first scene</label>
      <p>Off by default. Uses installed browser AI if available, otherwise an authored scene labeled Story desk. Qwen downloads from Hugging Face and jsDelivr. Cut cancels a pending scene.</p>
      <button onClick={()=>send('Improvise a submarine rescue')}>Submarine</button>
@@ -98,6 +98,7 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send('Improvise a forest secret')}>Forest</button>
     </details>
     {view.hasScene&&<button onClick={()=>send('Another take')}>Another take</button>}
+    {view.canRestore&&<button onClick={()=>send('Previous take')}>Previous take</button>}
     <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
      <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>
      <button disabled={!input.trim()}>Send</button>

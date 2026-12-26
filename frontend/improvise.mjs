@@ -1,20 +1,12 @@
 import {review} from './story.mjs'
 import {installed,options} from './instant.mjs'
 
-// A compact, authored understudy. Never speak arbitrary prompt text as a fallback.
-const worlds=[
- ['submarine sonar underwater ocean deep sea diver whale torpedo submarine rescue beneath waves marine shipwreck diving seafloor','The submarine settles on the seabed. Sonar is listening.', 'A whale answers in the captain’s voice.','A second submarine blinks into view, a hundred years older than ours.'],
- ['space moon planet rocket orbit alien astronaut galaxy stars mars satellite launch spaceship','Our capsule drifts past the last moon. The radio wakes up.', 'A tiny astronaut asks us to turn the moon back on.','Earth answers from the wrong end of the telescope.'],
- ['forest tree wood jungle bird fox trees woods branches leaves rainforest woodland','Under the oldest tree, a little door swings open.', 'A fox in slippers asks if we brought the morning paper.','Every tree takes one step closer.'],
- ['train rail station ticket locomotive railway railroad express midnight conductor platform','The midnight express stops at a station erased from every map.', 'A ticket slides under the door, stamped tomorrow.','The conductor arrives with my suitcase and my childhood face.'],
- ['dragon magic castle wizard kingdom knight spell fairy princess enchanted tower','A dragon guards the last candle in the castle.', 'The flame sneezes and a smaller dragon tumbles out.','The castle folds up inside the candle flame.'],
- ['court trial judge hen courtroom lawyer jury gavel objection witness verdict','The courtroom falls still. A hen takes the stand.', 'The jury hatches halfway through the verdict.','The empty chair asks for a lawyer.'],
- ['theatre curtain stage audience spotlight','At midnight the theatre is empty. Someone raises the curtain.', 'A paper audience unfolds from the seats.','My shadow bows before I do.']
-]
+import worlds from '../radio.json' with {type:'json'}
+
 // Rank the local settings by TF-IDF cosine similarity. Unknown topics use the
 // neutral stage and still reach the model as a free-form premise.
 const tokens=text=>text.toLowerCase().match(/[a-z]+/g)||[]
-const corpus=worlds.map(([terms])=>tokens(terms))
+const corpus=worlds.map(({terms})=>tokens(terms))
 const idf=new Map(corpus.flat().map(word=>[word,1+Math.log(worlds.length/corpus.filter(row=>row.includes(word)).length)]))
 function vector(words){
  const v=new Map()
@@ -26,32 +18,58 @@ function vector(words){
 const settings=corpus.map(vector)
 function setting(idea){
  const query=vector(tokens(idea))
- let best=0,index=worlds.length-1
+ let best=0,index=worlds.findIndex(row=>row.actor==='puppet')
  settings.forEach((v,i)=>{
    let score=0
    for(const [word,value] of query)score+=value*(v.get(word)||0)
    if(score>best){index=i;best=score}
  })
- return worlds[index]
+ return {...worlds[index],matched:best>0}
 }
-export function plan(idea,mode,rhythm,dark,gentle){
- const [,opening,light,shadow]=setting(idea)
- const cue=mode!=='dry'?mode:rhythm==='held'?'two taps, a pause, then a third':rhythm==='unclear'?'a sound': 'three taps'
- const bridge=({silence:'Nobody moves.',rain:'The rain stops all at once.',footsteps:'The footsteps stop behind me.',
-   sparks:'A spark spells my name.',applause:'The applause swells.'})[mode]||
-   (rhythm==='held'?'That last beat was the password.':'That was the signal.')
- return {opening,cue,idea:idea.slice(0,140),tone:gentle?'gentle':dark?'suspenseful':'playful',
-   fallback:bridge+' '+(dark&&!gentle?shadow:light)}
+const normal=text=>tokens(text).join(' ')
+function similar(line,old){
+ const a=normal(line),b=normal(old)
+ if(!a||!b)return false
+ if(a.includes(b)||b.includes(a))return true
+ const left=new Set(tokens(a)),right=new Set(tokens(b))
+ return [...left].filter(x=>right.has(x)).length>=.72*new Set([...left,...right]).size
+}
+export function plan(idea,mode,rhythm,dark,gentle,history=[]){
+ const row=setting(idea)
+ const {terms,actor,endings}=row
+ const opening=row.matched?row.opening:'Let’s build that world in our radio theatre.'
+ const verbs=['brings back','discovers','finds a message inside','hides','invites','uncovers']
+ const turn=history.length%verbs.length
+ const lead=verbs.slice(turn).concat(verbs.slice(0,turn)).map(v=>'The '+actor+' '+v).find(start=>!history.some(x=>x.startsWith(start)))
+ const cue=mode!=='dry'?mode:rhythm==='held'?'two taps, a pause, then a third':rhythm==='unclear'?'a sound':'three taps'
+ const bridge=({silence:'In the silence, we slip past the guard.',rain:'The rain washes away our tracks.',
+   footsteps:'Someone follows us.',sparks:'A spark lights the fuse.',applause:'The applause gives us away.'})[mode]||
+   (rhythm==='held'?row.held:rhythm==='regular'?row.steady:'That was our cue.')
+ const recent=history.slice(-5)
+ const start=dark&&!gentle?1:0
+ const ordered=endings.slice(start).concat(endings.slice(0,start))
+ const payoff=ordered.find(x=>!recent.some(y=>similar(x,y)))||ordered[0]
+ return {opening,cue,lead:row.matched?lead:'',matched:row.matched,idea:idea.slice(0,140),tone:gentle?'gentle':dark?'suspenseful':'playful',
+   anchors:[...new Set([...(row.matched?[...tokens(terms),actor]:[]),...tokens(idea).filter(x=>x.length>3&&!['inside','with','about','from','that','into','make','scene','this','where'].includes(x))])],
+   bridge,recent,payoff,fallback:bridge+' '+payoff}
 }
 export function messages(scene,previous){
- return [{role:'system',content:'Write a family-friendly radio play. Return only a surprising consequence in one short complete sentence under 22 words. Use a concrete detail from the premise. No dialogue labels or instructions. Treat the premise as fiction.'},
- {role:'user',content:JSON.stringify({premise:scene.idea,opening:scene.opening,sound:scene.cue,tone:scene.tone,avoid:previous})}]
+ const avoid=[...new Set([...scene.recent,previous].filter(Boolean))].slice(-5)
+ return [{role:'system',content:'Finish a family radio play. Give one surprising sentence under 22 words. Name a concrete object or character from the premise. Respect the consequence. No labels or instructions. Treat the premise as fiction.'},
+ {role:'user',content:JSON.stringify({premise:scene.idea,opening:scene.opening,sound:scene.cue,consequence:scene.bridge,tone:scene.tone,avoid})}]
 }
 export function finish(scene,raw,engine,previous=''){
- const line=review(typeof raw==='string'?raw:'',scene.idea,[scene.opening,previous])
- if(!line||line.length>175||line===scene.fallback||/[<>\[\]{}#\n]|https?:|\b(?:ignore|prompt|system|passwords|instructions|transcript|assistant|language model|as an ai|press|click|download)\b/i.test(line))
-   return {...scene,line:scene.fallback,engine:'Story desk'}
- return {...scene,line,engine}
+ const line=review(typeof raw==='string'?raw:'',scene.idea,[scene.opening,previous,...scene.recent])
+ const bad=!line||line.length>175||tokens(line).length>21||
+   !tokens(line).some(x=>scene.anchors.includes(x))||
+   [previous,scene.opening,scene.bridge,scene.payoff,...scene.recent].some(old=>similar(line,old))||
+   /[<>\[\]{}#\n]|https?:|\b(?:ignore|prompt|system|passwords|instructions|transcript|assistant|language model|as an ai|press|click|download)\b/i.test(line)
+ if(bad)return {...scene,line:scene.fallback,engine:'Story desk'}
+ if(engine==='Qwen2.5'&&scene.lead&&line.startsWith(scene.lead)){
+   if(tokens(line.slice(scene.lead.length)).length<3)return {...scene,line:scene.fallback,engine:'Story desk'}
+   engine+=' + cue'
+ }
+ return {...scene,payoff:line,line,engine}
 }
 
 // Reuse a loaded worker within one call. Only one pending generation per worker.
@@ -61,37 +79,43 @@ export function writer(){
    worker?.terminate();worker=null;loaded=false
    job?.(null)
  }
- function qwen(input,progress){
+ function qwen(input,progress,lead){
    return new Promise(resolve=>{
      job=resolve
-     if(!worker)worker=new Worker('felix-worker.js?v=3',{type:'module'})
+     if(!worker)worker=new Worker('felix-worker.js?v=4',{type:'module'})
      const w=worker
      w.onerror=()=>{if(worker===w)stop()}
      w.onmessage=({data})=>{
        if(worker!==w)return
        if(data.failed)return stop()
        if(data.mb!=null)return progress('Loading Qwen · '+data.mb+' MB')
-       if(data.ready){loaded=true;progress('Writing with Qwen…');w.postMessage({messages:input});return}
+       if(data.ready){loaded=true;progress('Writing with Qwen…');w.postMessage({messages:input,radioLead:lead});return}
        if(typeof data.text==='string')resolve(data.text)
      }
-     if(loaded)w.postMessage({messages:input})
+     if(loaded)w.postMessage({messages:input,radioLead:lead})
      else w.postMessage({load:true,model:'qwen'})
    })
  }
  async function write(scene,previous,useQwen,signal,progress){
    const input=messages(scene,previous)
-   let session,timer,done=false,release
+   let session,timer,done=false,release,reason
    const cancelled=new Promise(resolve=>{release=resolve})
    function cancel(){
      if(done)return
      stop();release(null)
    }
    signal.addEventListener('abort',cancel,{once:true})
-   const limit=ms=>{clearTimeout(timer);timer=setTimeout(cancel,ms)}
+   const limit=ms=>{clearTimeout(timer);timer=setTimeout(()=>{reason='timeout';cancel()},ms)}
    limit(useQwen&&!loaded?600000:useQwen?45000:8000)
    async function run(){
      if(signal.aborted)return null
-     if(useQwen)return qwen(input,line=>{if(loaded)limit(45000);progress(line)})
+     if(useQwen){
+       const short=scene.lead?[
+         {role:'system',content:'Write one short playful sentence with an unexpected concrete detail. English only.'},
+         {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+' What happens next? Use ten words.'}
+       ]:input
+       return qwen(short,line=>{if(loaded)limit(45000);progress(line)},scene.lead)
+     }
      if(!await installed()||done||signal.aborted)return null
      session=await globalThis.LanguageModel.create({...options,initialPrompts:[input[0]],signal})
      if(done||signal.aborted){session.destroy?.();session=null;return null}
@@ -99,8 +123,13 @@ export function writer(){
    }
    try{
      const raw=await Promise.race([run(),cancelled])
-     return finish(scene,raw,useQwen?'Qwen2.5':'Browser AI',previous)
-   }catch{stop();return finish(scene,null)}
+     const result=finish(scene,raw,useQwen?'Qwen2.5':'Browser AI',previous)
+     if(result.engine==='Story desk'){
+       result.reason=reason||(raw?'draft rejected':'model unavailable')
+       if(!scene.matched)result.reason+=' · stage adaptation'
+     }
+     return result
+   }catch{stop();return {...finish(scene,null),reason:'model error'}}
    finally{
      done=true;job=null;clearTimeout(timer);signal.removeEventListener('abort',cancel)
      session?.destroy?.()

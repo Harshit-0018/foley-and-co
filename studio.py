@@ -1,5 +1,6 @@
 """Offline radio rehearsal. Only synthetic speech is cached."""
 import audioop
+import radio
 import functools
 import subprocess
 from conversation import Dialogue
@@ -101,6 +102,7 @@ class Call:
         self.custom = None
         self.dialogue = Dialogue()
         self.history = []
+        self.pitches = []
         self.director = Director()
         self.treatment = 'dry'
         self.rhythm = None
@@ -216,7 +218,25 @@ class Call:
             signal = NOTES[self.treatment]
         elif self.rhythm == 'held':
             signal = 'Three beats. A long pause before the third beat.'
-        if self.writer:
+        row = radio.setting(note) if full and self.rhythm_endings else None
+        # Keep the original three-field studio API for writers without a payoff method.
+        if row and (self.writer is None or hasattr(type(self.writer), 'payoff')):
+            beat = radio.consequence(row, self.rhythm, self.treatment)
+            recent = [line for _, line in self.pitches]
+            line = None
+            if self.writer:
+                try:
+                    line = self.writer.payoff(note, row, beat, recent)
+                except (ValueError, RuntimeError, OSError, TypeError, KeyError, IndexError):
+                    if self.custom:
+                        out += self.perform()
+                        self.info['fallback'] = True
+                        return out
+            if line:
+                ending = (row['opening'], beat, line)
+            else:
+                ending = StudioScene((row['opening'], beat, radio.fallback(row, recent, self.rhythm == 'held')))
+        elif self.writer:
             try:
                 if full:
                     ending = self.writer.story(d.genre,PLAYS[d.genre].title,signal,note)
@@ -232,8 +252,14 @@ class Call:
         if ending and ending != self.custom:
             self.history = self.history[-7:] + [(d.genre, d.effect, d.ending, self.custom)]
             self.custom = ending
+            if full and isinstance(ending, tuple):
+                # Replace rather than mutate so abandoned voice jobs cannot affect the call.
+                self.pitches = self.pitches[-4:] + [(note, ending[-1])]
         out += self.perform()
-        if not ending:
+        if full and isinstance(ending, tuple):
+            self.info['source'] = ('Story desk' if isinstance(ending, StudioScene)
+                                   else 'AI + cue' if row and hasattr(type(self.writer), 'payoff') else 'AI')
+        if not ending or isinstance(ending, StudioScene):
             self.info['fallback'] = True
         return out
 
@@ -247,6 +273,7 @@ class Call:
             self.target = 'lead'
             self.layers.clear()
             self.history.clear()
+            self.pitches = []
             self._audio.clear()
             self.custom = None
         out = [self.send('clear')] if self.pending else []

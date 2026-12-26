@@ -56,6 +56,12 @@ def respond(call, listener, audio):
         text = text[6:]
     # Only route explicit, non-destructive directions before open-ended rewrites.
     cue = re.sub(r'^(?:wait|hold on|actually)[, ]+', '', text)
+    # At 8 kHz the recognizer can split “improvise” and confuse train / drain.
+    # Only repair explicit scene requests and non-destructive retake controls.
+    cue = re.sub(r'^(?:in|and|im) provi(?:de|se|ze|des) (?=(?:a |the )?\w)', 'improvise ', cue)
+    cue = re.sub(r'^((?:improvise|take us to|set it in) (?:a |the )?midnight )drain$', r'\g<1>train', cue)
+    if call.pitches:
+        cue = re.sub(r'^(previous|another) (?:cake|tape)$', r'\g<1> take', cue)
     effect = re.fullmatch(r'(?:sound effect|make it|add|use) (rain|sparks|applause|footsteps|silence|original sound|dry)', cue)
     if effect:
         if not call.cue:
@@ -80,14 +86,24 @@ def respond(call, listener, audio):
         if not call.cue:
             return call.say('Press one to record your knocks or two to borrow mine.')
         return call.direct(genre)
+    if cue in ('previous take', 'undo take', 'go back one take') and call.pitches:
+        return call.direct('undo')
+    if cue in ('another take', 'improvise again'):
+        if not call.pitches or not isinstance(call.custom, tuple):
+            return call.say('Give me a setting first. Say improvise a submarine rescue.')
+        pitch = next((idea for idea, line in reversed(call.pitches) if line == call.custom[-1]), None)
+        if pitch:
+            return call.improvise(pitch, full=True)
+        return call.say('Give me the setting again.')
     if text in ('replay','play it again','another ending','undo','stop','cut','help'):
         return call.direct({'play it again':'replay','another ending':'ending',
                             'cut':'stop'}.get(text,text))
     pitch = re.fullmatch(r'(?:improvise|set it in|make (?:this|it) a scene|take us to)(?: (.+))?', cue)
-    if pitch:
+    short_scene = re.fullmatch(r'(?:a |the )?(?:submarine(?: rescue)?|midnight train|forest secret|bakery on a glacier)', cue)
+    if pitch or short_scene:
         if not call.cue:
             return call.say('Press one to record your sound or two to borrow mine.')
-        return call.improvise(pitch[1] or 'a submarine', full=True)
+        return call.improvise((pitch[1] or 'a submarine') if pitch else cue, full=True)
     if text.startswith(('rewrite ', 'make it about ', 'instead ', 'wait ', 'change the story ')):
         return call.improvise(text,full=True)
     if text.startswith(('make it ', 'add ', 'switch to ', 'try ')):

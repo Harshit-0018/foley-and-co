@@ -62,6 +62,10 @@ with sync_playwright() as api, tempfile.TemporaryDirectory() as folder:
         expect(phone).to_contain_text('a hundred years older')
         press('Replay')
         expect(phone).to_contain_text('a hundred years older')
+        press('Another take')
+        expect(phone).to_contain_text('a diver who remembers tomorrow')
+        press('Previous take')
+        expect(phone).to_contain_text('a hundred years older')
         p.evaluate('''Object.defineProperty(window,'LanguageModel',{configurable:true,value:{
           availability:async()=>'available',
           create:async()=>({prompt:()=>new Promise(done=>window.complete=done),destroy(){}})

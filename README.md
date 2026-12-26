@@ -8,7 +8,7 @@
 
 Choose **Call Felix → Use buttons only → Improvise a scene → Submarine**. Or type “Improvise a submarine rescue” in the direction box. Felix sets the scene, plays your take or a studio cue, then delivers the twist. **Another take** asks for a different ending. **Replay** repeats the result without generating again. **Cut** cancels the turn.
 
-For voice playback, use headphones and **Answer with voice**. After recording, try “Improvise a midnight train”. A pause before the third tap can make the scene more suspenseful. Only the premise and text descriptions of the cue and tone go into the writing prompt. Browser speech recognition may use an online service.
+For voice playback, use headphones and **Answer with voice**. After recording, try “Improvise a midnight train”. Try two versions of Submarine. Three even knocks locate a lifeboat. Wait before the third and a hatch opens under the seabed. The app picks the consequence from the recording before asking for an ending. Writing prompts use text, including scene details and recent endings. The text model receives no recorded audio. Browser speech recognition may use an online service.
 
 | Label in the call | How the ending is written |
 | --- | --- |
@@ -16,7 +16,11 @@ For voice playback, use headphones and **Answer with voice**. After recording, t
 | Qwen2.5 | Opt in before starting a scene. First use downloads roughly 540 MB of runtime and model assets from jsDelivr and Hugging Face. Generation runs locally in a worker. |
 | Story desk | Authored fallback for unavailable models, timeouts or rejected output. Local TF-IDF matching selects a setting, then the sound and delivery shape the response. |
 
-The browser uses authored openings. The model writes the payoff. For the separate [offline phone rehearsal](PHONE.md), load a cue, enable voice with **#** and say “Improvise a submarine rescue”. The optional local writer drafts three beats around the same recording. Say “undo” to restore the last accepted scene.
+**Another take** changes the ending while keeping the recording. **Previous take** steps back through up to five saved improvisations in the browser. **Replay** spends no time writing. Recording a new take clears those scenes. End the call to clear the session.
+
+The browser uses authored openings and sound consequences. A model can write the payoff. **Qwen2.5 + cue** means Felix supplied a short sentence starter and the model finished it. If an unfamiliar setting cannot be matched, Story desk labels a stage adaptation. The optional model runs locally and can be slow. You can always cut the scene.
+
+For the separate [offline phone rehearsal](PHONE.md), load a cue, enable voice with **#** and say “Improvise a submarine rescue”. Try “another take”, “previous take” or “replay”. The simulator and phone share [eight settings and alternate endings](radio.json). The local phone writer completes a short sentence for these settings, with a scripted alternative if generation fails review. Other pitches can use the studio’s three-part writer. Public telephone access is disabled. The browser demo does not place calls.
 
 ## Hear one sound play two parts
 

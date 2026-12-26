@@ -81,7 +81,7 @@ class Writer:
         check(path)
         from llama_cpp import Llama
         self.lock = threading.Lock()
-        self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=3,
+        self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=2, n_threads_batch=2,
                            n_gpu_layers=0, verbose=False, chat_format='chatml')
 
     def chat(self, context, turns, question):
@@ -138,6 +138,31 @@ class Writer:
                     continue
                 return reply
             return None
+        finally:
+            self.lock.release()
+
+    def payoff(self, note, row, beat, recent):
+        """One short, bounded model turn for the phone. No raw audio enters the prompt."""
+        from radio import acceptable
+        if not self.lock.acquire(blocking=False):
+            return None
+        try:
+            actor = row['actor']
+            verbs = ('discovers', 'brings back', 'finds a message inside', 'hides', 'invites', 'uncovers')
+            verbs = verbs[len(recent):] + verbs[:len(recent)]
+            starts = ['The ' + actor + ' ' + verb + ' ' for verb in verbs]
+            lead = next(prefix for prefix in starts if not any(x.startswith(prefix) for x in recent[-5:]))
+            premise = re.sub('[^a-zA-Z ,.-]', '', note[:120])
+            prompt = ('<|im_start|>system\nWrite one short playful sentence with an unexpected concrete detail. English only.<|im_end|>\n'
+                      f'<|im_start|>user\nSetting: {premise}. {beat} What happens next?<|im_end|>\n'
+                      f'<|im_start|>assistant\n{lead.rstrip()}')
+            result = self.model.create_completion(prompt, seed=73+len(recent),
+                temperature=.76, repeat_penalty=1.15, max_tokens=23, stop=['\n','<|im_end|>'])
+            raw = result['choices'][0]['text']
+            if not isinstance(raw,str) or len(raw.split()) < 3 or not re.search(r'[.!?]',raw):
+                return None
+            line = story_line(lead + raw.strip())
+            return line if acceptable(line,row,recent) else None
         finally:
             self.lock.release()
 

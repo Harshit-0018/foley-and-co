@@ -1,0 +1,122 @@
+[
+  {
+    "terms": "submarine sonar underwater ocean deep sea diver whale torpedo submarine rescue beneath waves marine shipwreck diving seafloor",
+    "opening": "The submarine settles on the seabed. Sonar is listening.",
+    "steady": "Sonar finds a lifeboat.",
+    "held": "The pause unlocks a hatch under the seabed.",
+    "endings": [
+      "A whale answers in the captain’s voice.",
+      "A second submarine blinks into view, a hundred years older than ours.",
+      "We bring up a diver who remembers tomorrow.",
+      "The captain finds her lost ship folded inside a bottle.",
+      "A school of lanternfish lights the way home.",
+      "A tiny tugboat tows us straight into the moonlight."
+    ],
+    "actor": "submarine"
+  },
+  {
+    "terms": "space moon planet rocket orbit alien astronaut galaxy stars mars satellite launch spaceship",
+    "opening": "Our capsule drifts past the last moon. The radio wakes up.",
+    "steady": "Mission control clears us for landing.",
+    "held": "In the gap, a second Earth appears.",
+    "endings": [
+      "A tiny astronaut asks us to turn the moon back on.",
+      "Earth answers from the wrong end of the telescope.",
+      "A comet delivers the missing astronaut’s lunch.",
+      "Our footprints arrive on the moon before we do.",
+      "Saturn offers us a ring to park on.",
+      "A robot plants a flag made from our laundry."
+    ],
+    "actor": "astronaut"
+  },
+  {
+    "terms": "forest tree wood jungle bird fox trees woods branches leaves rainforest woodland",
+    "opening": "Under the oldest tree, a little door swings open.",
+    "steady": "The fox lets us in.",
+    "held": "The pause opens a path under the roots.",
+    "endings": [
+      "A fox in slippers asks if we brought the morning paper.",
+      "Every tree takes one step closer.",
+      "A badger hands us the keys to winter.",
+      "A squirrel auctions our shadows for six acorns.",
+      "A tiny postman delivers a letter from our treehouse.",
+      "The owl unfolds a map hidden under its wing."
+    ],
+    "actor": "fox"
+  },
+  {
+    "terms": "train rail station ticket locomotive railway railroad express midnight conductor platform",
+    "opening": "The midnight express stops at a station erased from every map.",
+    "steady": "The guard waves us aboard.",
+    "held": "The pause sends us onto a forgotten track.",
+    "endings": [
+      "A ticket slides under the door, stamped tomorrow.",
+      "The conductor arrives with my suitcase and my childhood face.",
+      "A child collects our fares in lost buttons.",
+      "The last carriage rolls into my old kitchen.",
+      "Our luggage gets off and leaves us behind.",
+      "The station clock turns back to let us catch yesterday."
+    ],
+    "actor": "conductor"
+  },
+  {
+    "terms": "dragon magic castle wizard kingdom knight spell fairy princess enchanted tower",
+    "opening": "A dragon guards the last candle in the castle.",
+    "steady": "The castle gate swings open.",
+    "held": "The pause breaks the spell on the drawbridge.",
+    "endings": [
+      "The flame sneezes and a smaller dragon tumbles out.",
+      "The castle folds up inside the candle flame.",
+      "A knight the size of a thumbnail offers us tea.",
+      "The dragon trades its crown for a box of matches.",
+      "A wizard blows out the sun by mistake.",
+      "The princess packs the whole kingdom into a suitcase."
+    ],
+    "actor": "dragon"
+  },
+  {
+    "terms": "court trial judge hen courtroom lawyer jury gavel objection witness verdict",
+    "opening": "The courtroom falls still. A hen takes the stand.",
+    "steady": "The judge accepts our evidence.",
+    "held": "The pause makes the judge reopen the case.",
+    "endings": [
+      "The jury hatches halfway through the verdict.",
+      "The empty chair asks for a lawyer.",
+      "A feather floats out of the judge’s sleeve.",
+      "The witness confesses to stealing tomorrow’s breakfast.",
+      "The bailiff finds the missing egg under his wig.",
+      "A rooster calls the sun as his final witness."
+    ],
+    "actor": "judge"
+  },
+  {
+    "terms": "theatre curtain stage audience spotlight",
+    "opening": "At midnight the theatre is empty. Someone raises the curtain.",
+    "steady": "The stage lights come on.",
+    "held": "In the pause, the stage turns inside out.",
+    "endings": [
+      "A paper audience unfolds from the seats.",
+      "My shadow bows before I do.",
+      "A puppet holds up the strings that move my hands.",
+      "A trapdoor lifts an entire orchestra into view.",
+      "A velvet seat stands up to applaud.",
+      "Our understudies take a bow from the ceiling."
+    ],
+    "actor": "puppet"
+  },
+  {
+    "terms": "bakery baker bread pastry oven cake croissant glacier ice dough",
+    "opening": "The bakery is drifting out to sea on a glacier.",
+    "steady": "The oven door opens.",
+    "held": "The ice splits in the pause.",
+    "endings": [
+      "A loaf rises high enough to signal the coastguard.",
+      "A puffin trades us a map for a warm roll.",
+      "The baker steers us home with a giant baguette.",
+      "We follow a trail of crumbs to a floating village.",
+      "A seal brings back the missing birthday cake.",
+      "A penguin orders a dozen snowballs, piping hot."
+    ],
+    "actor": "baker"
+  }
+]
