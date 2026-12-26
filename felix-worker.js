@@ -17,7 +17,7 @@ onmessage=async ({data})=>{
           if(p.status==='progress'&&p.file.endsWith('.onnx')) postMessage({mb:Math.floor(p.loaded/1000000)})
         }
       })
-      writer=async (messages,genre)=>{
+      writer=async (messages,genre,radioLead)=>{
         // Start direct answers in the right place, then let the model supply the detail.
         const question=messages.at(-1).content
         const inside=question.match(/^what(?: is|['’]s) (?:in|inside) (.{2,55})[?]$/i)
@@ -30,20 +30,20 @@ onmessage=async ({data})=>{
           fantasy:'With a clink of porcelain, the knight',western:'The whistle blows and',space:'A beep from the parcel makes'}
         const last=messages.at(-2)?.content||''
         const cue=genre==='comedy'&&/\ban? egg\b|\bthe egg\b/i.test(last)?'With a sharp crack, the egg hatches. Out pops':cues[genre]
-        const lead=inside?'Inside '+inside[1]+' is':continuation&&!light&&cue&&!last.includes(cue)?cue:''
+        const lead=radioLead||(inside?'Inside '+inside[1]+' is':continuation&&!light&&cue&&!last.includes(cue)?cue:'')
         if(continuation&&!light){
           messages=[{role:'system',content:'You write funny radio plays for children. Finish a sentence with a surprising detail. Keep it short.'},{role:'user',content:'Write the next line of a '+genre+' scene. The previous line was: '+last}]
         }
         if(light)messages[0].content='You are Felix. Answer in one short sentence. '+messages[0].content.split('Current scene: ').pop()
         const prompt=model.tokenizer.apply_chat_template(messages,{tokenize:false,add_generation_prompt:true})+lead
-        const result=await model(prompt,{max_new_tokens:48,do_sample:false,repetition_penalty:1.12,no_repeat_ngram_size:light?2:3,return_full_text:false})
+        const result=await model(prompt,{max_new_tokens:radioLead?25:48,do_sample:false,repetition_penalty:1.12,no_repeat_ngram_size:light?2:3,return_full_text:false})
         const generated=result[0].generated_text.trim()
         const text=generated?(lead+' '+generated).trim():''
         return {text,lead}
       }
       postMessage({ready:true})
     }else{
-      postMessage(await writer(data.messages,data.genre))
+      postMessage(await writer(data.messages,data.genre,data.radioLead))
     }
   }catch(e){console.warn('Felix worker',e.message);postMessage({failed:true})}
 }
