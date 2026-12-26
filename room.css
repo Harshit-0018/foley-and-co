@@ -168,3 +168,18 @@ dialog.phone{box-sizing:border-box;max-height:94dvh;width:min(94vw,456px);border
 .phone .callControls{gap:2px;justify-content:center;flex-wrap:wrap;border-top:1px solid #50726c;padding-top:10px;position:sticky;bottom:0;background:#122e2b}
 .phone .callControls button{padding:10px 11px}
 @media(max-width:560px){.callBanner{padding:14px;flex-direction:column;text-align:center}.callBanner button{width:100%;padding:9px}.phone .callControls button{padding:9px 8px;font-size:13px}dialog.phone{padding:14px}.phone .callActions button{padding:8px 11px}}
+
+.phone .production{margin:12px auto;border:1px solid #628477;text-align:left;border-radius:14px;padding:12px;color:#efe9d9}
+.production summary{cursor:pointer;font-weight:700;color:#bcf3cb;font-size:16px}
+.production summary span{float:right;font-size:11px;letter-spacing:1px;color:#ffda9d;padding:3px 4px}
+.production .strip{display:flex;align-items:center;padding:7px 0;border-top:1px solid #44645d;flex-wrap:wrap;font-size:14px}
+.production .strip div{flex:1;min-width:96px}
+.production small{display:block;color:#c1d6ce;text-transform:none;font-size:12px;letter-spacing:0}
+.phone .production p{font-size:13px;line-height:1.4;color:#d3dfd8;margin:10px 0}
+.phone .strip button{padding:7px 9px;font-size:13px;margin:2px}
+.production label{display:block;margin-top:10px;font-size:14px}
+.phone .production input{display:block;margin-top:5px;width:100%;box-sizing:border-box}
+.production audio{display:block;width:100%;margin:10px 0}
+.production .master{background:#203e37;padding:12px;border-radius:10px;overflow-wrap:anywhere}
+.production .master strong{font:600 21px Fraunces;color:#ffdfa7}
+.production a{display:inline-block;color:#16392e;background:#b0edc0;font-weight:bold;padding:10px 14px;border-radius:22px;text-decoration:none}
