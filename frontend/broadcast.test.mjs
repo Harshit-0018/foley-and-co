@@ -128,3 +128,16 @@ test('afterwords reject malformed continuations and pronoun drift',()=>{
  for(const text of [' , who is a girl, to fetch him.', ' his missing keys.', ' a mysterious object.'])
    assert.equal(finish(d,d.lead+text,'Qwen2.5').engine,'Story desk')
 })
+
+test('afterword uses a fresh generated detail and keeps the chosen resolution',()=>{
+ const [,mid]=resumeScene('lamp','regular',false,'dry')
+ const end=turn('sail',mid)
+ const draft=afterword(end)
+ const before=end.payoff
+ assert.equal(finish(draft,'A fox.','Qwen2.5').line,'The next morning Pip pours tea for a fox. Three wet paw prints mark the saucer.')
+ for(const raw of ['A small woodland animal.','A little.','A bear','A person.','A weapon.','A monster.']){
+   assert.equal(finish(draft,raw,'Qwen2.5').engine,'Story desk')
+ }
+ assert.equal(finish({...draft,recent:['Pip sees a fox.']},'A fox.','Qwen2.5').engine,'Story desk')
+ assert.equal(end.payoff,before)
+})

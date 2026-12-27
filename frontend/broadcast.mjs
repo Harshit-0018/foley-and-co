@@ -69,7 +69,7 @@ export function afterword(scene){
  const closing=pages.at(-1).payoff
  return {idea:'The morning after this ending, what does Pip do? '+closing,
    opening:scene.opening,bridge:closing,cue:scene.cue,tone:scene.tone,
-   lead:({sail:'The next morning Pip pours tea for',shore:'The next morning Pip guides a boat to',call:'The next morning Pip sends her brother',listen:'The next morning Pip teaches the island'})[key],anchors:['pip'],prop:'',matched:true,
+   lead:score.morning[key][0],morning:score.morning[key],anchors:['pip'],prop:'',matched:true,
    recent:pages.map(page=>page.payoff),actor:'pip',afterword:true,
    fallback:score.tomorrow[key],payoff:score.tomorrow[key]}
 }

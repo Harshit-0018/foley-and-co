@@ -116,5 +116,31 @@
     "shore": "Pip pins a sign above the lamp. Leave a light on for the next boat.",
     "call": "Pip takes the sugar bowl to the studio. Every morning now, two spoons clink across the water.",
     "listen": "Pip puts a microphone outside. By dusk the entire island knows how to say goodnight."
+  },
+  "morning": {
+    "sail": [
+      "The next morning Pip pours tea for",
+      "a small woodland animal",
+      "a woodland animal",
+      "Three wet paw prints mark the saucer."
+    ],
+    "shore": [
+      "The next morning Pip guides a boat to",
+      "a blue gemstone",
+      "a blue gemstone",
+      "Its glint leads the crew home."
+    ],
+    "call": [
+      "The next morning Pip sends her brother",
+      "a small wooden toy",
+      "a musical instrument",
+      "Two sugar cubes travel with it."
+    ],
+    "listen": [
+      "The next morning Pip teaches the island",
+      "a small musical instrument",
+      "a musical instrument",
+      "The lighthouse answers in time."
+    ]
   }
 }

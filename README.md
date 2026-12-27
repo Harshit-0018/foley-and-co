@@ -17,13 +17,15 @@ For a personal signal, choose **Call Felix → Use buttons only → Record knock
 ### Try a retake
 
 - Change your mind mid-sentence. Try “Light the lamp, no wait, ring the bell.” Ask for **Story so far** to hear which choice stuck.
-- Pick **The next morning** after the last act for a short afterword. It can use the local writer or a scripted line. The afterword leaves your WAV and ending unchanged.
+- Pick **The next morning** after the last act for a short afterword. It can use the local writer or a scripted line. The afterword leaves your WAV and ending unchanged. With Qwen enabled, Felix asks for a small detail that fits the destination, such as a visitor for tea or an instrument for the island. The script supplies the connection to the ending.
 - Type or say **resume lamp** or **resume bell** on another visit to return to act two. These phrases are bookmarks anyone can use. The studio recreates the branch with your current sound or studio knocks. It does not save your number, earlier takes or generated lines.
 - To compare endings, record three evenly spaced knocks and follow the bell, then listen quietly. Try the same choices with two quick knocks and a long wait before the third. Listen for where the answer comes from.
 
 The [offline phone adapter](PHONE.md) follows the same story. Its speech controls, per-call sound layers and signed media stream can be tested on loopback. The public web player does not place a call.
 
 ### How Felix keeps the story together
+
+In an eligible phone rehearsal Felix can start the opening while the local writer is still working on the reveal. An interruption cancels both. For familiar settings, the writer tries a free completion first. If the draft fails validation and time permits, Qwen can generate a color and a scene-specific noun using a restricted vocabulary. Both paths use a narrative cue. If neither works, Felix uses a clearly identified Story desk line. The [phone notes](PHONE.md) explain which turns can start early.
 
 [The director](frontend/broadcast.mjs) tracks choices, the signal and previous scenes in the current browser call. [The writer](frontend/improvise.mjs) can add a short descriptive line using an installed browser model or opt-in Qwen. In The Last Broadcast, Felix asks for a prop that fits the act and tone, then works that detail into the narration. Qwen gets one alternate prompt if its first draft fails the checks. The retry shares the same deadline and model. Cut stops both attempts. The plot and decisions are authored. Rejected or missing model output falls back to **Story desk**. The button version plays prerecorded dialogue with the signal. Generated details appear in captions and the export. Voice mode reads the generated version. The session sends no recording to a language model.
 

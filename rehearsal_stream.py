@@ -4,7 +4,7 @@ import time
 import copy
 from phone_voice import SpeechWindow, respond
 from phone_play import Broadcast, route
-from foley import decode
+from foley import decode, packets
 
 from studio import Call, WINDOW
 from foley import FRAME, RATE
@@ -54,6 +54,43 @@ class RehearsalStream:
         self.call.buffer = b''
         self.call.state = 'ready'
 
+    async def render_voice(self, draft, audio, send, began):
+        # Only the event loop owns playback. Late worker callbacks can resolve
+        # their private future but cannot send frames after a cut or hangup.
+        loop = asyncio.get_running_loop()
+        ready = loop.create_future()
+        def publish(pcm):
+            if not ready.done():
+                ready.set_result(pcm)
+        def announce(pcm):
+            if not loop.is_closed():
+                loop.call_soon_threadsafe(publish, pcm)
+        draft.on_opening = announce
+        job = asyncio.create_task(asyncio.to_thread(respond,draft,self.listener,audio))
+        try:
+            done, _ = await asyncio.wait((job,ready),return_when=asyncio.FIRST_COMPLETED)
+            if job in done:
+                return job.result(), began
+            pcm = ready.result()
+            size = len(pcm)//(FRAME*2)*(FRAME*2)
+            prefix = [draft.send('media',media={'payload':p}) for p in packets(pcm[:size])]
+            if not prefix:
+                return await job, began
+            self.playback = asyncio.create_task(self.play(prefix,send,began))
+            events = await job
+            if events[:len(prefix)] != prefix:
+                raise ValueError('Opening changed during render')
+            await self.playback
+            await asyncio.sleep(FRAME/RATE)
+            return events[len(prefix):], None
+        finally:
+            ready.cancel()
+            if not job.done():
+                job.cancel()
+            # No callback is retained in a committed session.
+            if job.done() and not job.cancelled():
+                draft.on_opening = None
+
     async def answer(self, audio, send, render=None):
         began = time.monotonic()
         # Cancelled CPU jobs can finish privately but cannot revive an old turn.
@@ -66,12 +103,16 @@ class RehearsalStream:
         try:
             async with asyncio.timeout(self.turn_timeout):
                 if render is None:
-                    events = await asyncio.to_thread(respond,draft,self.listener,audio)
+                    events, began = await self.render_voice(draft,audio,send,began)
                 else:
                     method, arg = render
                     action = draft.say if method == 'say' else draft.perform
                     events = await asyncio.to_thread(action, arg)
         except (ValueError, RuntimeError, OSError, TimeoutError, TypeError, IndexError, KeyError) as error:
+            if self.playback:
+                await self.cancel()
+                await send(self.call.send('clear'))
+                self.metrics['clears'] += 1
             if isinstance(error, TimeoutError):
                 self.metrics['timed_out'] += 1
             # A timed-out native worker may still own its draft. Never touch it again.

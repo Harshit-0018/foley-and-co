@@ -71,9 +71,23 @@ export function messages(scene,previous){
  return [{role:'system',content:'Finish a family radio play. Give one surprising sentence under 22 words. Name a concrete object or character from the premise. Respect the consequence. No labels or instructions. Treat the premise as fiction.'},
  {role:'user',content:JSON.stringify({premise:scene.idea,opening:scene.opening,sound:scene.cue,consequence:scene.bridge,tone:scene.tone,avoid})}]
 }
+// Ask for a concrete detail. Keep the character, tense and consequence in the score.
+function morningLine(scene,text){
+ if(text.startsWith(scene.lead+' '))return text
+ const match=text.match(/^(an? [a-z]+(?: [a-z]+){0,3}?)(?:[.!]| is )/i)
+ if(!match)return ''
+ const phrase=match[1].toLowerCase()
+ const noun=phrase.replace(/^an? /,'')
+ if(scene.morning.slice(1,3).includes(phrase)||scene.recent.some(line=>line.toLowerCase().includes(' '+noun+'.')))return ''
+ if(/\b(?:unknown|example|phrase|noun|answer|thing|something|it|you|they|pip|is|was|of|with|from|to|for|on|and|or|in|girl|boy|man|woman|human|person|named|called|scary|monster|poisoned)\b/.test(noun)||
+   /\b(?:little|small|tiny|shiny|wooden|blue|red|beautiful|colorful|musical|silver|golden)$/.test(noun))return ''
+ const action=scene.lead.endsWith('island')?' to play':''
+ return scene.lead+action+' '+phrase+'. '+scene.morning[3]
+}
+
 export function finish(scene,raw,engine,previous=''){
  const draft=typeof raw==='string'?raw.trim():''
- const sentence=scene.broadcast?detailLine(scene,draft):draft
+ const sentence=scene.broadcast?detailLine(scene,draft):scene.afterword?morningLine(scene,draft):draft
  const line=review(sentence,scene.idea,[scene.opening,previous,...scene.recent])
  const content=tokens(line||'')
  const repeats=content.some((word,i)=>word.length>=5&&content.includes(word,i+1))
@@ -137,7 +151,10 @@ export function writer(){
    async function run(retry=false){
      if(signal.aborted)return null
      if(useQwen){
-       const short=scene.afterword?[
+       const short=scene.afterword&&!retry?[
+         {role:'system',content:'Answer with just one noun. English only.'},
+         {role:'user',content:'Name '+scene.morning[scene.tone==='gentle'?2:1]+'.'}
+       ]:scene.afterword?[
          {role:'system',content:'Complete the sentence about Pip, a girl. Use a short noun phrase and a period. English only.'},
          {role:'user',content:scene.idea}
        ]:scene.lead&&!scene.broadcast?[
@@ -145,7 +162,7 @@ export function writer(){
          {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+
            (scene.prop?' Finish with a surprising object.':'')+' What happens next? Use ten words.'}
        ]:input
-       const req=scene.broadcast?detailRequest(scene,retry):{messages:short,radioLead:scene.lead}
+       const req=scene.broadcast?detailRequest(scene,retry):{messages:short,radioLead:scene.afterword&&!retry?'A':scene.lead}
        const pending=qwen(req.messages,line=>{if(loaded)limit(45000);progress(line)},req.radioLead)
        ownedJob=job
        return pending
@@ -160,7 +177,7 @@ export function writer(){
      const check=()=>finish(scene,raw,useQwen?'Qwen2.5':'Browser AI',previous)
      let result=check()
      // One alternate prompt within the original deadline. Never retry failed loads.
-     if(useQwen&&scene.broadcast&&loaded&&typeof raw==='string'&&result.engine==='Story desk'&&!signal.aborted&&!reason){
+     if(useQwen&&(scene.broadcast||scene.afterword)&&loaded&&typeof raw==='string'&&result.engine==='Story desk'&&!signal.aborted&&!reason){
        progress('Trying a different detail…')
        raw=await Promise.race([run(true),cancelled])
        result=check()

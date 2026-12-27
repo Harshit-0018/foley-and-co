@@ -62,7 +62,14 @@ def route(call, cue):
         if options:
             return call.say('We have a choice to make first. ' + ' or '.join(options) + '?')
         context = 'Pip is a girl running an island radio station. ' + ' '.join(scene)
-        line, generated = call.dialogue.reply(call.writer, 'Tell me one kind thing Pip does the next morning.', context)
+        if hasattr(type(call.writer), 'afterword'):
+            try:
+                line = call.writer.afterword(key, scene.soft, scene[-1], SCORE['morning'][key])
+            except (ValueError, RuntimeError, OSError, TypeError, IndexError, KeyError):
+                line = None
+            generated = isinstance(line, str) and bool(line)
+        else:
+            line, generated = call.dialogue.reply(call.writer, 'Tell me one kind thing Pip does the next morning.', context)
         if not generated or not re.search(r'\bpip\b', line, re.I) or re.search(
                 r'[?]|\b(?:he|his|himself|blood|death|dead|dies|kill|gun|knife|murder|terror|suicide|press|button|prompt|story)\b', line, re.I):
             line, generated = SCORE['tomorrow'][key], False

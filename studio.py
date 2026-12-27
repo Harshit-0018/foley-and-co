@@ -77,6 +77,7 @@ class Call:
     def __init__(self, voice=speak, welcome=WELCOME, writer=None):
         self.rhythm_endings = False
         self.defer_render = False
+        self.on_opening = None
         self.writer = writer
         self.welcome = welcome
         self.engine = voice
@@ -253,6 +254,10 @@ class Call:
                 setup, change = radio.PROPS[prop][:2]
                 opening += ' ' + setup
                 beat += ' ' + change
+            # Only stream an immutable prefix. Layers change the mix and a failed
+            # retake may replay an earlier cut, so those stay on the atomic path.
+            if self.on_opening and self.writer and not self.layers and not self.custom and self.voice is not speak:
+                self.on_opening(self.voice(opening))
             recent = [line for _, line in self.pitches]
             line = None
             if self.writer:

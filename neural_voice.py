@@ -37,6 +37,7 @@ class Narrator:
     def __init__(self):
         from piper import PiperVoice, PiperConfig
         import onnxruntime as ort
+        ort.disable_telemetry_events()
         for path in FILES:
             check(path)
         config = PiperConfig.from_dict(json.loads(Path(str(PATH)+'.json').read_text()))

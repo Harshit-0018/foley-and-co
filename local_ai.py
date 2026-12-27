@@ -77,10 +77,39 @@ def story_line(raw):
     return line[0].upper()+line[1:].replace('...','.')
 
 
+# Grammar limits a second attempt to a short, speakable image. Qwen still
+# generates both words using the same premise. No line is selected on failure.
+COLORS = 'silver copper brass golden blue green scarlet white violet crimson turquoise pink bronze purple yellow red'.split()
+IMAGES = {
+    'submarine':'whale squid dolphin shark octopus turtle crab starfish jellyfish seahorse seal manta',
+    'astronaut':'comet meteor satellite crater planet telescope rocket capsule nebula moon constellation asteroid',
+    'fox':'sparrow rabbit squirrel owl robin badger hedgehog fawn butterfly beetle thrush mouse',
+    'conductor':'ticket suitcase trunk whistle timetable carriage engine locomotive platform wagon tunnel caboose',
+    'dragon':'crown castle sword tower shield throne goblet ruby sapphire helmet pendant harp',
+    'judge':'wig gavel feather envelope badge witness ledger quill seal ribbon briefcase stamp',
+    'puppet':'curtain drum costume stage spotlight mask slipper piano flute trumpet guitar tambourine',
+    'baker':'cake biscuit croissant muffin pie bun pastry waffle cookie cupcake pancake doughnut',
+    'visitor':'robin rabbit badger turtle squirrel sparrow kitten hedgehog mouse owl otter puppy',
+    'instrument':'violin flute guitar harp trumpet drum cello clarinet accordion piano tambourine banjo',
+    'stone':'diamond ruby emerald sapphire crystal pearl opal amethyst topaz garnet jade quartz',
+    'toy':'doll train kite puppet sailboat bear marble wagon robot duck horse rabbit'
+}
+
+
+def image_grammar(topic, avoid):
+    from llama_cpp import LlamaGrammar
+    def options(words):
+        return ' | '.join(json.dumps(word) for word in words if word not in avoid)
+    return LlamaGrammar.from_string(
+        'root ::= " " shade " " noun "."\nshade ::= '+options(COLORS)+
+        '\nnoun ::= '+options(IMAGES[topic].split()), verbose=False)
+
+
 class Writer:
     def __init__(self, path=PATH):
         check(path)
         from llama_cpp import Llama
+        self.grammar = image_grammar
         self.lock = threading.Lock()
         self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=2, n_threads_batch=2,
                            n_gpu_layers=0, verbose=False, chat_format='chatml')
@@ -165,7 +194,7 @@ class Writer:
                       f'<|im_start|>user\nSetting: {premise}. {beat}{focus} What happens next?<|im_end|>\n'
                       f'<|im_start|>assistant\n{lead.rstrip()}')
             result = self.model.create_completion(prompt, seed=73+len(recent),
-                temperature=.76, repeat_penalty=1.15, max_tokens=23, stop=['\n','<|im_end|>'])
+                temperature=.69, repeat_penalty=1.15, max_tokens=16, stop=['\n','<|im_end|>'])
             raw = result['choices'][0]['text']
             line = None
             if isinstance(raw,str) and re.search(r'[.!?]',raw):
@@ -176,27 +205,44 @@ class Writer:
             # Leave room for narration. A slow model should not queue another attempt.
             if time.monotonic()-began > 2.5:
                 return None
-            hints = {'submarine':'sea creature','astronaut':'planet','fox':'woodland animal',
-                     'conductor':'piece of luggage','dragon':'gemstone','judge':'farm animal',
-                     'puppet':'musical instrument','baker':'pastry'}
-            hint = 'small animal' if lead.endswith('invites ') else hints.get(actor,'musical instrument')
-            prompt = ('<|im_start|>system\nAnswer with just one noun. English only.<|im_end|>\n'
-                      f'<|im_start|>user\nName a {hint}.<|im_end|>\n<|im_start|>assistant\nA')
-            raw = self.model.create_completion(prompt, seed=107+len(recent),
-                temperature=.35, max_tokens=10, stop=['\n','<|im_end|>'])['choices'][0]['text']
-            if not isinstance(raw,str):
+            topic = 'visitor' if lead.endswith('invites ') else actor
+            # Use a sketch when the object cannot literally hold a message.
+            frame = lead.replace('finds a message inside ', 'finds a sketch of ')
+            avoid = set(re.findall('[a-z]+', (frame+' '.join(recent[-5:])).lower()))
+            noun = self.image(prompt.rsplit('<|im_start|>assistant',1)[0], frame, topic, avoid)
+            if not noun:
                 return None
-            match = re.match(r'A(n?) ([a-zA-Z][a-zA-Z -]{1,30}?)(?:[.!]| is )','A'+raw)
-            if not match:
-                return None
-            noun = match[2].lower()
-            if noun == hint or actor in noun.split() or len(noun.split())>4 or re.search(r'\b(?:of|or|and|a|the|an|in|to|for|with|very|small|red|blue|called|name|noun|answer|unknown|gun|knife|poison|blood|death)\b',noun):
-                return None
-            if any(noun in old.lower() for old in recent):
-                return None
-            repair_lead = lead.replace('finds a message inside ', 'finds a sketch of ')
-            repair = story_line(repair_lead+'a'+match[1]+' '+noun+'.')
+            repair = story_line(frame+'a '+noun+'.')
             return repair if acceptable(repair,row,recent) else None
+        finally:
+            self.lock.release()
+
+    def image(self, prefix, frame, topic, avoid):
+        """Called with the writer lock held. Empty or incomplete output stays rejected."""
+        if not set(IMAGES[topic].split()).difference(avoid) or not set(COLORS).difference(avoid):
+            return None
+        options = self.grammar(topic, avoid)
+        prompt = prefix+'<|im_start|>assistant\n'+frame+'a'
+        seed = int.from_bytes(hashlib.sha256(prompt.encode()).digest()[:4],'little')
+        raw = self.model.create_completion(prompt, seed=seed, grammar=options, temperature=.88,
+            max_tokens=12, stop=['\n','<|im_end|>'])['choices'][0]['text']
+        if not isinstance(raw,str) or not re.fullmatch(r' [a-z]+ [a-z]+\.',raw):
+            return None
+        color, noun = raw.strip(' .').split()
+        if color not in COLORS or noun not in IMAGES[topic].split() or {color,noun} & avoid:
+            return None
+        return color+' '+noun
+
+    def afterword(self, key, soft, ending, morning):
+        if not self.lock.acquire(blocking=False):
+            return None
+        try:
+            topic = {'sail':'visitor', 'shore':'stone', 'call':'instrument' if soft else 'toy',
+                     'listen':'instrument'}[key]
+            lead = morning[0]+(' to play' if key=='listen' else '')+' '
+            prefix = '<|im_start|>user\nContinue this island tale. '+ending+'<|im_end|>\n'
+            image = self.image(prefix,lead,topic,set(re.findall('[a-z]+',ending.lower())))
+            return lead+'a '+image+'. '+morning[3] if image else None
         finally:
             self.lock.release()
 

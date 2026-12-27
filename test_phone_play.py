@@ -194,13 +194,14 @@ class WriterChecks(unittest.TestCase):
         w=Writer.__new__(Writer)
         w.lock=threading.Lock()
         w.model=Mock()
+        w.grammar=Mock(return_value='fixture')
         def answer(text):
             return {'choices':[{'text':text}]}
         w.model.create_completion.side_effect=[
-            answer(' a mysterious object.'),answer(' whale.'),
+            answer(' a mysterious object.'),answer(' silver whale.'),
             answer(' , then a map.'),answer(' sea creature.')]
         row=setting('submarine')
-        self.assertEqual(w.payoff('submarine',row,'Three taps.',[]),'The submarine discovers a whale.')
+        self.assertEqual(w.payoff('submarine',row,'Three taps.',[]),'The submarine discovers a silver whale.')
         self.assertIsNone(w.payoff('submarine',row,'Three taps.',[]))
         self.assertEqual(w.model.create_completion.call_count,4)
 
@@ -216,4 +217,39 @@ class WriterChecks(unittest.TestCase):
         with patch('local_ai.time.monotonic',side_effect=[1,4]):
             self.assertIsNone(w.payoff('forest',setting('forest'),'Three taps.',[]))
         w.model.create_completion.assert_called_once()
+        self.assertFalse(w.lock.locked())
+
+    def test_generated_detail_must_match_grammar_and_avoid_recent_words(self):
+        from local_ai import Writer
+        w=Writer.__new__(Writer)
+        w.grammar=Mock(return_value='fixture')
+        w.model=Mock()
+        for raw in ('', ' blue', ' blue whale', ' blue whale. Press zero.', ' red knife.', ' red whale.', ' blue fox.'):
+            w.model.create_completion.return_value={'choices':[{'text':raw}]}
+            self.assertIsNone(w.image('prompt','The submarine discovers ','submarine',{'red'}))
+        w.model.create_completion.return_value={'choices':[{'text':' blue whale.'}]}
+        self.assertEqual(w.image('prompt','The submarine discovers ','submarine',set()),'blue whale')
+        self.assertIsNone(w.image('prompt','The submarine discovers ','submarine',{'whale'}))
+
+    def test_morning_model_failure_does_not_overwrite_finale(self):
+        import threading
+        from local_ai import Writer
+        w=Writer.__new__(Writer)
+        w.lock=threading.Lock()
+        w.grammar=Mock(return_value='fixture')
+        w.model=Mock()
+        w.model.create_completion.side_effect=[{'choices':[{'text':' white mouse.'}]},RuntimeError('busy')]
+        c=Call(lambda _:bytes(320), writer=w)
+        start(c)
+        from phone_play import route
+        route(c,'resume lamp')
+        route(c,'board the boat')
+        ending=c.custom
+        route(c,'tomorrow')
+        self.assertTrue(c.info['conversational'])
+        self.assertIn('white mouse',c.info['lines'][0])
+        route(c,'tomorrow')
+        self.assertFalse(c.info['conversational'])
+        self.assertEqual(c.info['lines'][0],SCORE['tomorrow']['sail'])
+        self.assertIs(c.custom,ending)
         self.assertFalse(w.lock.locked())

@@ -130,3 +130,77 @@ class StreamControls(unittest.IsolatedAsyncioTestCase):
         self.issue('media',media=dict(track='inbound',payload=next(packets(knocks()))),_missing_samples=1601)
         with self.assertRaises(ValueError):
             await self.task
+
+
+class EarlyOpening(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        from unittest.mock import Mock
+        from test_studio import start, digit
+        self.heard = asyncio.Event()
+        self.release = threading.Event()
+        self.sent = []
+        gate = self.release
+
+        class Writer:
+            def payoff(self, *args):
+                gate.wait(3)
+                return 'The submarine discovers a pink whale.'
+
+        def voice(line):
+            # Leave a partial frame. Splicing must preserve its remaining samples.
+            return b'\x10\x05' * 343
+
+        listener = Mock()
+        listener.transcribe.return_value = 'improvise a submarine rescue'
+        self.link = RehearsalStream(Call(voice,writer=Writer()),listener)
+        start(self.link.call)
+        digit(self.link.call,'2')
+        self.link.call.pending = None
+        self.link.call.state = 'ready'
+
+    async def send(self, event):
+        self.sent.append(event)
+        if event['event']=='media':
+            self.heard.set()
+
+    async def asyncTearDown(self):
+        self.release.set()
+        await self.link.abandon()
+        await self.link.cancel()
+
+    async def begin(self):
+        self.link.job = asyncio.create_task(self.link.answer(bytes(640),self.send))
+        await asyncio.wait_for(self.heard.wait(),1)
+        self.assertFalse(self.link.job.done())
+        self.assertIsNone(self.link.call.custom)
+
+    async def test_early_opening_rejoins_exactly_once(self):
+        await self.begin()
+        self.release.set()
+        await self.link.job
+        await self.link.playback
+        self.assertIsNone(self.link.call.on_opening)
+        expected = self.link.call.perform(True)
+        self.assertEqual(self.sent[:-1],expected[:-1])
+        self.assertEqual(self.sent[-1]['event'],'mark')
+        self.assertEqual(self.link.metrics['frames'],len(expected)-1)
+
+    async def test_cut_during_opening(self):
+        await self.begin()
+        await self.link.interrupt(self.send)
+        self.release.set()
+        count = len(self.sent)
+        await asyncio.sleep(.08)
+        self.assertEqual(count,len(self.sent))
+        self.assertEqual(self.sent[-1]['event'],'clear')
+        self.assertIsNone(self.link.call.custom)
+        self.assertFalse(self.link.call.pitches)
+
+    async def test_deadline_clears_opening_before_recovery(self):
+        self.link.turn_timeout = .18
+        self.link.retry_audio = bytes(320)
+        await self.begin()
+        await self.link.job
+        await self.link.playback
+        self.assertEqual([e['event'] for e in self.sent[-3:]],['clear','media','mark'])
+        self.assertFalse(self.link.call.custom)
