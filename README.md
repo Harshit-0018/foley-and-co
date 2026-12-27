@@ -16,7 +16,7 @@ For a personal signal, choose **Call Felix → Use buttons only → Record knock
 
 ### How Felix keeps the story together
 
-[The director](frontend/broadcast.mjs) tracks choices, the signal and previous scenes in the current browser call. [The writer](frontend/improvise.mjs) can add a short descriptive line using an installed browser model or opt-in Qwen. The plot and decisions are authored. Rejected or missing model output falls back to **Story desk**. The button version plays prerecorded dialogue with the signal. Generated details appear in captions and the export. Voice mode reads the generated version. The session sends no recording to a language model.
+[The director](frontend/broadcast.mjs) tracks choices, the signal and previous scenes in the current browser call. [The writer](frontend/improvise.mjs) can add a short descriptive line using an installed browser model or opt-in Qwen. In The Last Broadcast, Felix asks for a prop that fits the act and tone, then works that detail into the narration. Qwen gets one alternate prompt if its first draft fails the checks. The retry shares the same deadline and model. Cut stops both attempts. The plot and decisions are authored. Rejected or missing model output falls back to **Story desk**. The button version plays prerecorded dialogue with the signal. Generated details appear in captions and the export. Voice mode reads the generated version. The session sends no recording to a language model.
 
 [The mixer](frontend/episode.mjs) assembles only the chosen acts, with a signal in each. Rewind invalidates an old export. “Forget me” clears story memory, while “erase take” removes the recorded sounds. Downloaded files stay on your device. This feature runs in the browser. The inbound phone pilot remains separate and disabled.
 
@@ -76,7 +76,7 @@ For voice playback, use headphones and **Answer with voice**. After recording, t
 
 **Another take** changes the ending while keeping the recording. **Previous take** steps back through up to five saved improvisations in the browser. **Replay** spends no time writing. Recording a new take clears those scenes. End the call to clear the session.
 
-The browser uses authored openings and sound consequences. A model can write the payoff. **Qwen2.5 + cue** means Felix supplied a short sentence starter and the model finished it. If an unfamiliar setting cannot be matched, Story desk labels a stage adaptation. The optional model runs locally and can be slow. You can always cut the scene.
+The browser uses authored openings and sound consequences. A model can write the payoff. **Qwen2.5 + cue** means Felix supplied the narrative frame and the model provided a detail or completed a sentence. If an unfamiliar setting cannot be matched, Story desk labels a stage adaptation. The optional model runs locally and can be slow. You can always cut the scene.
 
 For the separate [offline phone rehearsal](PHONE.md), load a cue, enable voice with **#** and say “Improvise a submarine rescue”. Try “another take”, “previous take” or “replay”. The simulator and phone share [eight settings and alternate endings](radio.json). The local phone writer completes a short sentence for these settings, with a scripted alternative if generation fails review. Other pitches can use the studio’s three-part writer. Public telephone access is disabled. The browser demo does not place calls.
 

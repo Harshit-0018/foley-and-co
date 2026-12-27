@@ -1,3 +1,4 @@
+import {detailRequest,detailLine} from './detail.mjs'
 import {review} from './story.mjs'
 import {installed,options} from './instant.mjs'
 
@@ -61,8 +62,9 @@ export function plan(idea,mode,rhythm,dark,gentle,history=[]){
 export function messages(scene,previous){
  if(scene.broadcast){
    const memory=scene.broadcast.pages.map(p=>p.payoff).join(' ')
-   return [{role:'system',content:'Complete a sentence for a gentle family radio play. Add one surprising, tangible object. No dialogue or new characters. Under 16 words.'},
-    {role:'user',content:scene.idea+' Earlier: '+memory+' Mood: '+scene.tone+'. Write one sentence beginning with '+scene.lead}]
+   const request=detailRequest(scene)
+   return [request.messages[0],{role:'user',content:(memory?'Earlier: '+memory+' ':'')+
+     request.messages[1].content+' Use a short noun phrase with an article. Do not repeat an earlier prop.'}]
  }
  const avoid=[...new Set([...scene.recent,previous].filter(Boolean))].slice(-5)
  return [{role:'system',content:'Finish a family radio play. Give one surprising sentence under 22 words. Name a concrete object or character from the premise. Respect the consequence. No labels or instructions. Treat the premise as fiction.'},
@@ -70,7 +72,7 @@ export function messages(scene,previous){
 }
 export function finish(scene,raw,engine,previous=''){
  const draft=typeof raw==='string'?raw.trim():''
- const sentence=scene.broadcast?draft.match(/^[^.!?]+[.!]/)?.[0]||'':draft
+ const sentence=scene.broadcast?detailLine(scene,draft):draft
  const line=review(sentence,scene.idea,[scene.opening,previous,...scene.recent])
  const content=tokens(line||'')
  const repeats=content.some((word,i)=>word.length>=5&&content.includes(word,i+1))
@@ -78,7 +80,7 @@ export function finish(scene,raw,engine,previous=''){
    (scene.cue==='three taps'&&/delayed third|last beat was late/i.test(line))
  const offScript=scene.broadcast&&(!line||!content.includes('pip')||!line.startsWith(scene.lead)||line.length+scene.payoff.length>246||tokens(line.slice(scene.lead.length)).length<3||
    /\s[.!]|\b(?:his|he|himself|tangible|object|detail|sentence|surprise|presence|earlier|unexpected|narrative|story|character|mood|write|setting|unfolds|radio operator)\b/i.test(line)||
-   /[?]|\b(?:dead|dies|kill|blood|death|murder|gun|corpse|screams?|monster|terror|horror|haunted|threat|violence|knife|scary|fear|suicide)\b/i.test(line))
+   /[?]|\b(?:poison(?:ed|ous)?|dead|dies|kill|blood(?:y)?|death|murder|gun|corpse|screams?|monster|terror|horror|haunted|threat|violence|knife|scary|fear|suicide)\b/i.test(line))
  const bad=offScript||!line||repeats||contradiction||line.length>175||tokens(line).length>21||
    !content.some(x=>scene.anchors.includes(x))||
    (scene.prop&&!content.includes(scene.prop))||
@@ -127,7 +129,7 @@ export function writer(){
    signal.addEventListener('abort',cancel,{once:true})
    const limit=ms=>{clearTimeout(timer);timer=setTimeout(()=>{reason='timeout';cancel()},ms)}
    limit(useQwen&&!loaded?600000:useQwen?45000:8000)
-   async function run(){
+   async function run(retry=false){
      if(signal.aborted)return null
      if(useQwen){
        const short=scene.lead&&!scene.broadcast?[
@@ -135,7 +137,8 @@ export function writer(){
          {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+
            (scene.prop?' Finish with a surprising object.':'')+' What happens next? Use ten words.'}
        ]:input
-       const pending=qwen(short,line=>{if(loaded)limit(45000);progress(line)},scene.lead)
+       const req=scene.broadcast?detailRequest(scene,retry):{messages:short,radioLead:scene.lead}
+       const pending=qwen(req.messages,line=>{if(loaded)limit(45000);progress(line)},req.radioLead)
        ownedJob=job
        return pending
      }
@@ -145,8 +148,15 @@ export function writer(){
      return session.prompt(input[1].content,{signal})
    }
    try{
-     const raw=await Promise.race([run(),cancelled])
-     const result=finish(scene,raw,useQwen?'Qwen2.5':'Browser AI',previous)
+     let raw=await Promise.race([run(),cancelled])
+     const check=()=>finish(scene,raw,useQwen?'Qwen2.5':'Browser AI',previous)
+     let result=check()
+     // One alternate prompt within the original deadline. Never retry failed loads.
+     if(useQwen&&scene.broadcast&&loaded&&typeof raw==='string'&&result.engine==='Story desk'&&!signal.aborted&&!reason){
+       progress('Trying a different detail…')
+       raw=await Promise.race([run(true),cancelled])
+       result=check()
+     }
      if(result.engine==='Story desk'){
        result.reason=reason||(raw?'draft rejected':'model unavailable')
        if(!scene.matched)result.reason+=' · stage adaptation'

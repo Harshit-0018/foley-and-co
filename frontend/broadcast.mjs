@@ -84,5 +84,5 @@ export function stage(scene){
 }
 export function recall(scene){
  const {path,pages}=scene.broadcast
- return ['Pip is the island radio operator.',path.length?'You chose to '+path.join(', then ').toLowerCase()+'.':'The parcel is still unopened.',pages.at(-1).payoff].join(' ')
+ return ['Pip is the island radio operator.',path.length?'You chose to '+path.join(', then ').toLowerCase()+'.':'We’re deciding how to find home.',pages.at(-1).payoff].join(' ')
 }
