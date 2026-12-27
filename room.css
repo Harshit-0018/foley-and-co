@@ -192,3 +192,8 @@ dialog.phone{box-sizing:border-box;max-height:94dvh;width:min(94vw,456px);border
 .handset b{display:block;font:600 20px Fraunces}
 .phone .handset button:is(:hover,[aria-pressed=true]){background:#bce9cc;color:#143c31}
 .phone .handset small{display:block;margin-top:10px;font-size:13px;line-height:1.4;color:#d5e8df;text-transform:none;letter-spacing:0}
+.phone .line13{margin:12px 0;padding:14px 10px;border:1px solid #64877b;background:#142e2b;border-radius:16px}
+.line13 small{font:700 11px/1.4 monospace;letter-spacing:1.4px;color:#ffdfae}
+.line13 p{margin:6px auto;font-size:14px;line-height:1.4;max-width:36ch}
+.phone .line13 button[aria-pressed=true],.phone .line13 button:only-of-type{background:#ffdfae;color:#183630}
+.line13 a{display:block;color:#a5e4bf;font-weight:bold;padding:10px 0}
