@@ -333,17 +333,23 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  // The model supplies prose only. The actual cue always comes from the audio desk.
  let dialogue
- async function broadcastTrack(scene,signal,request){
+ async function loadDialogue(request){
    if(!dialogue){
      const res=await fetch('broadcast.json?v=2',{signal:request.signal})
      if(!res.ok)throw Error()
-     dialogue=await res.json()
+     const pack=await res.json()
+     if(request.signal.aborted)return null
+     dialogue=pack
    }
+   return dialogue
+ }
+ async function broadcastTrack(scene,signal,pack){
+   if(!pack)throw Error('Missing dialogue')
    const {pages,choices}=scene.broadcast
    const {resolution}=pages.at(-1)
    const keys=[scene.opening,scene.bridge,resolution]
    if(choices.length)keys.push(choices.join(' or ')+'?')
-   const parts=await Promise.all(keys.map(line=>mono(Uint8Array.from(atob(dialogue[line]),c=>c.charCodeAt(0)).buffer)))
+   const parts=await Promise.all(keys.map(line=>mono(Uint8Array.from(atob(pack[line]),c=>c.charCodeAt(0)).buffer)))
    parts.splice(1,0,signal)
    const length=parts.reduce((sum,a)=>sum+a.length+1200,0)
    const out=ctx.createBuffer(1,length,8000)
@@ -360,7 +366,12 @@ export function createCall(ctx,scenes,index,update,hangup){
    const request=loading=new AbortController()
    watchdog=setTimeout(()=>{if(valid(n))idle(scene.opening+' '+scene.line)},12000)
    try{
-     const samples=take?new Float32Array(8000):await studioSignal(request.signal)
+     // Start both audio downloads together. A cut cancels both requests.
+     const narrated=scene.broadcast&&(!voice||muted)
+     const [samples,pack]=await Promise.all([
+       take?new Float32Array(8000):studioSignal(request.signal),
+       narrated?loadDialogue(request):null
+     ])
      if(!valid(n)||request.signal.aborted)return
      const node=ctx.createBufferSource()
      let buffer
@@ -376,9 +387,8 @@ export function createCall(ctx,scenes,index,update,hangup){
        buffer=ctx.createBuffer(1,track.length,8000)
        buffer.copyToChannel(track,0)
      }else buffer=primary
-     const narrated=scene.broadcast&&(!voice||muted)
      if(narrated){
-       buffer=await broadcastTrack(scene,buffer.getChannelData(0),request)
+       buffer=await broadcastTrack(scene,buffer.getChannelData(0),pack)
        if(!valid(n)||request.signal.aborted)return
      }
      loading=null

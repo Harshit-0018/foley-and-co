@@ -110,6 +110,8 @@ class Writer:
         check(path)
         from llama_cpp import Llama
         self.grammar = image_grammar
+        # Budget the cold prompt conservatively until we observe decode speed.
+        self._compact = True
         self.lock = threading.Lock()
         self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=2, n_threads_batch=2,
                            n_gpu_layers=0, verbose=False, chat_format='chatml')
@@ -193,23 +195,34 @@ class Writer:
             prompt = ('<|im_start|>system\nWrite one short playful sentence with an unexpected concrete detail. English only.<|im_end|>\n'
                       f'<|im_start|>user\nSetting: {premise}. {beat}{focus} What happens next?<|im_end|>\n'
                       f'<|im_start|>assistant\n{lead.rstrip()}')
-            result = self.model.create_completion(prompt, seed=73+len(recent),
-                temperature=.69, repeat_penalty=1.15, max_tokens=16, stop=['\n','<|im_end|>'])
-            raw = result['choices'][0]['text']
-            line = None
-            if isinstance(raw,str) and re.search(r'[.!?]',raw):
-                line = story_line(lead + raw.strip())
-            if line and len(line.split()) >= len(lead.split())+3 and acceptable(line,row,recent):
-                if not ('pause' in beat.lower() and re.search('quick succession|without a pause|evenly spaced',line.lower())):
-                    return line
-            # Leave room for narration. A slow model should not queue another attempt.
-            if time.monotonic()-began > 2.5:
-                return None
+            # Under sustained contention, generate a constrained detail directly.
+            # Only timings survive across turns, never caller content.
+            compact = getattr(self, '_compact', False)
+            if not compact:
+                result = self.model.create_completion(prompt, seed=73+len(recent),
+                    # Reserve time for constrained decoding under CPU contention.
+                    stopping_criteria=lambda ids, scores: time.monotonic()-began >= 1.25,
+                    temperature=.69, repeat_penalty=1.15, max_tokens=16, stop=['\n','<|im_end|>'])
+                elapsed = time.monotonic()-began
+                self._compact = elapsed >= 1.1
+                raw = result['choices'][0]['text']
+                line = None
+                if isinstance(raw,str) and re.search(r'[.!?]',raw):
+                    line = story_line(lead + raw.strip())
+                if line and len(line.split()) >= len(lead.split())+3 and acceptable(line,row,recent):
+                    if not ('pause' in beat.lower() and re.search('quick succession|without a pause|evenly spaced',line.lower())):
+                        return line
+                # Leave room for narration. A slow model should not queue another attempt.
+                if elapsed > 2.5:
+                    return None
             topic = 'visitor' if lead.endswith('invites ') else actor
             # Use a sketch when the object cannot literally hold a message.
             frame = lead.replace('finds a message inside ', 'finds a sketch of ')
             avoid = set(re.findall('[a-z]+', (frame+' '.join(recent[-5:])).lower()))
             noun = self.image(prompt.rsplit('<|im_start|>assistant',1)[0], frame, topic, avoid)
+            # Hysteresis keeps a busy CPU from bouncing between modes.
+            if compact:
+                self._compact = time.monotonic()-began >= .8
             if not noun:
                 return None
             repair = story_line(frame+'a '+noun+'.')

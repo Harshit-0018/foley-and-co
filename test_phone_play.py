@@ -24,6 +24,23 @@ class BroadcastCalls(unittest.TestCase):
         start(self.c)
         self.listener = Mock()
 
+    def test_fast_scene_and_uncertain_speech(self):
+        from unittest.mock import patch
+        from speech import Listener
+        digit(self.c, '2')
+        self.c.state = 'ready'
+        listener = Mock(spec=Listener)
+        listener.model = Mock()
+        listener.transcribe.return_value = 'improvise a midnight train with a key'
+        with patch('phone_voice.recognize_choice', side_effect=[
+                'improvise a submarine rescue', '', RuntimeError('busy')]):
+            respond(self.c, listener, bytes(640))
+            listener.transcribe.assert_not_called()
+            for _ in range(2):
+                self.c.state = 'ready'
+                respond(self.c, listener, bytes(640))
+            self.assertEqual(listener.transcribe.call_count, 2)
+
     def say(self, words):
         self.listener.transcribe.return_value = words
         respond(self.c, self.listener, bytes(640))
@@ -205,6 +222,23 @@ class WriterChecks(unittest.TestCase):
         self.assertIsNone(w.payoff('submarine',row,'Three taps.',[]))
         self.assertEqual(w.model.create_completion.call_count,4)
 
+    def test_busy_writer_recovers_after_a_fast_detail(self):
+        import threading
+        from unittest.mock import patch
+        from local_ai import Writer
+        from radio import setting
+        w = Writer.__new__(Writer)
+        w.lock = threading.Lock()
+        w.model = Mock()
+        w.model.create_completion.return_value = {'choices': [{'text': ' unfinished'}]}
+        w.image = Mock(return_value='silver whale')
+        with patch('local_ai.time.monotonic', side_effect=[1, 2.3, 3, 4, 5, 5.4, 6, 6.5]):
+            for count in (1, 1, 1, 2):
+                line = w.payoff('submarine', setting('submarine'), 'Three taps.', [])
+                self.assertEqual(line, 'The submarine discovers a silver whale.')
+                self.assertEqual(w.model.create_completion.call_count, count)
+        self.assertEqual(w.image.call_count, 4)
+
     def test_slow_response_is_not_retried(self):
         import threading
         from unittest.mock import patch
@@ -216,6 +250,10 @@ class WriterChecks(unittest.TestCase):
         w.model.create_completion.return_value={'choices':[{'text':' unfinished'}]}
         with patch('local_ai.time.monotonic',side_effect=[1,4]):
             self.assertIsNone(w.payoff('forest',setting('forest'),'Three taps.',[]))
+        stop = w.model.create_completion.call_args.kwargs['stopping_criteria']
+        with patch('local_ai.time.monotonic', side_effect=[2, 2.25]):
+            self.assertFalse(stop([], []))
+            self.assertTrue(stop([], []))
         w.model.create_completion.assert_called_once()
         self.assertFalse(w.lock.locked())
 

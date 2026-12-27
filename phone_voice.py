@@ -10,6 +10,12 @@ from radio import prop_for
 from foley import RATE, FRAME
 
 
+# Only reversible, complete scene requests qualify for the fast path.
+SCENE_REQUESTS = tuple('improvise a ' + name for name in (
+    'submarine rescue', 'midnight train', 'forest secret', 'dragon tower',
+    'courtroom trial', 'moon landing', 'floating bakery', 'puppet theatre'))
+
+
 class SpeechWindow:
     def __init__(self):
         self.floor = 100
@@ -19,6 +25,7 @@ class SpeechWindow:
         self.before = deque(maxlen=10)
         self.samples = []
         self.hot = self.quiet = 0
+        self.preroll = 0
         self.tail = b''
 
     def push(self, pcm):
@@ -35,27 +42,35 @@ class SpeechWindow:
                 self.hot = self.hot+1 if active else 0
                 if self.hot >= 3:
                     self.samples = list(self.before)
+                    self.preroll = len(self.samples) - self.hot
                     self.before.clear()
                     yield 'interrupt',None
             else:
                 self.samples.append(frame)
                 self.quiet = 0 if active else self.quiet+1
-                if self.quiet >= 25 or len(self.samples)>=550:
+                if self.quiet >= 21 or len(self.samples)-self.preroll >= 550:
                     audio = b''.join(self.samples)
                     self.samples = []
                     self.hot = self.quiet = 0
+                    self.preroll = 0
                     yield 'utterance',audio
 
 
 def respond(call, listener, audio):
     pcm = audioop.ratecv(audio,2,1,RATE,16000,None)[0]
+    text = ''
+    if isinstance(listener, Listener) and call.state == 'ready':
+        try:
+            text = recognize_choice(listener.model, pcm, SCENE_REQUESTS)
+        except (ValueError, OSError, RuntimeError):
+            pass
     try:
-        text = listener.transcribe(base64.b64encode(pcm).decode()).lower().strip()[:160]
+        text = text or listener.transcribe(base64.b64encode(pcm).decode()).lower().strip()[:160]
     except (ValueError, OSError, RuntimeError):
         text = ''
     # Short telephone phrases can sound alike after mu-law compression.
     # Never grant destructive actions or consent from a constrained guess.
-    if isinstance(listener, Listener) and 0 < len(text.split()) <= 5:
+    if isinstance(listener, Listener) and text not in SCENE_REQUESTS and 0 < len(text.split()) <= 5:
         choices = story_choices(call)
         if text not in choices and not re.search(
                 r'\b(?:not|never|no|stop|cut|record|erase|forget|clear|add|make|use|improvise|take|change|help|replay|line|switch|turn|wait|actually|instead|do|please|felix)\b', text):

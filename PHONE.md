@@ -19,6 +19,10 @@ The adapter prepares fixed lines at startup. It keeps reading input while a repl
 
 For a first improvisation in a known setting with a single sound, the adapter starts sending complete 20 ms frames of the actual opening while Qwen writes. It checks those frames against the final mix and sends only the remainder, including any partial frame and a single completion mark. Layered mixes and retakes that could restore an older scene wait for the completed mix. A cut or timeout clears pending audio. The first frame measures responsiveness, not the time needed to finish generating the story.
 
+In the ready state, a short recognition pass checks eight explicit “improvise a …” requests. Only a complete match with sufficiently confident words can take this path. Other speech goes through open transcription. The endpoint detector waits for 21 quiet frames (420 ms) before recognition. Measure that wait separately from server processing, transport and handset playback.
+
+The first scene after loading starts in constrained mode to account for cold startup. The free draft checks its time budget between tokens at 1.25 seconds. Prompt processing can still take longer. When the free pass takes at least 1.1 seconds, subsequent scenes go directly to constrained generation until one such pass takes less than 800 ms. The writer keeps a single mode flag across turns. The shared writer still declines simultaneous access.
+
 A rejected draft has one opportunity for a short model-generated repair if the first pass took at most 2.5 seconds. A grammar constrains the color and noun to words that fit the scene and excludes recent words. The result passes the same scene checks. The optional afterword uses a related vocabulary and the shared score. If the model is unavailable, slow or returns unusable text, the authored alternatives stay available.
 
 For the separate browser rehearsal, run `python serve_demo.py` and then `python keypad_check.py` with Playwright and Chromium installed. The test supplies a synthetic microphone and mocked browser speech controls at two viewport widths. The browser keypad never connects to the pilot.

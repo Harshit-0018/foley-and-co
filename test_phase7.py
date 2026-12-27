@@ -75,6 +75,12 @@ class Mixing(unittest.TestCase):
         self.c.direct('undo')
         self.assertIsNone(self.c.custom)
 
+    def test_short_pause_keeps_the_same_turn(self):
+        window = SpeechWindow()
+        self.assertEqual([k for k,_ in window.push(FRAME*3)], ["interrupt"])
+        self.assertFalse(list(window.push(bytes(320*20)+FRAME*3+bytes(320*20))))
+        self.assertEqual([k for k,_ in window.push(bytes(320))], ["utterance"])
+
     def test_speech_window(self):
         w = SpeechWindow()
         self.assertFalse(list(w.push(FRAME*2)))
