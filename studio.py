@@ -1,4 +1,6 @@
 """Offline radio rehearsal. Only synthetic speech is cached."""
+import json
+from pathlib import Path
 import audioop
 import radio
 import functools
@@ -10,6 +12,7 @@ from foley import RATE, FRAME, decode, packets, knocks, mix
 from sound_desk import NOTES, choose, print_effect
 from sound import knock_rhythm, profile, transform, trim, measure, reaction, layer_mix
 
+LINE13 = json.loads(Path(__file__).with_name("line13.json").read_text())
 FORMAT = dict(encoding='audio/x-mulaw', sampleRate=RATE, channels=1)
 WINDOW = 3 * RATE * 2
 
@@ -165,6 +168,23 @@ class Call:
         if not replay:
             self.director.takes += 1
         return self.play(pcm)
+
+    def line13(self, choice=None):
+        """Run an authored fork without treating it as model output."""
+        if not self.cue:
+            self.cue = knocks()
+            self.source = 'studio'
+        rhythm = self.rhythm or 'regular'
+        key = choice or 'choice'
+        if choice and rhythm != 'regular':
+            key = rhythm + choice.capitalize()
+        self.treatment = 'dry'
+        self.director.effect = Director().effect
+        continuing = isinstance(self.custom, tuple) and self.custom[0] == LINE13['opening']
+        self.custom = StudioScene((LINE13['opening'], LINE13[rhythm], LINE13[key]))
+        if choice and continuing:
+            return self.say(LINE13[key])
+        return self.perform()
 
     def converse(self, text):
         out = self.direct('stop')

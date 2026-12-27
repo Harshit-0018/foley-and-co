@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from fastapi import FastAPI
 from phone_gateway import build_gateway
 from rehearsal_stream import RehearsalStream
-from studio import Call
+from studio import Call, LINE13
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ def load_sessions():
     writer,listener,voice=Writer(),Listener(),Narrator()
     # Only precompute published dialogue. No transcript, generated ending or caller
     # recording ever enters this table. Startup finishes before the webhook opens.
-    fixed=[PROMPT, GUIDE, KEYS]
+    fixed=[PROMPT, GUIDE, KEYS, *LINE13.values()]
     for row in BANK:
         fixed.extend([row['opening'], row['steady'], consequence(row,'held','dry')])
     ready={line:voice(line) for line in fixed}

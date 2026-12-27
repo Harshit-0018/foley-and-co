@@ -17,6 +17,10 @@ The adapter prepares fixed lines at startup. It keeps reading input while a repl
 
 For the separate browser rehearsal, run `python serve_demo.py` and then `python keypad_check.py` with Playwright and Chromium installed. The test supplies a synthetic microphone and mocked browser speech controls at two viewport widths. The browser keypad never connects to the pilot.
 
+## Line 13 on the phone adapter
+
+With speech enabled via **#**, say “Play line thirteen”. The adapter uses your current signal or supplies studio knocks. Say “answer” or “trace” to hear the ending alone. Press **3** to replay the full story with that ending. **0** erases it. This is an authored branch, separate from model improvisation. The pilot uses the same [script](line13.json) as the browser. The browser's compressed voice pack is built with `python make_line13.py` using FFmpeg with Flite and libmp3lame. Regenerate the pack when editing the script. WAV downloads are browser-only.
+
 ## One take, two scenes
 
 This sequence is implemented in the offline phone rehearsal. The live pilot stays disabled by default.

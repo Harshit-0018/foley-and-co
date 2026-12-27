@@ -1,8 +1,18 @@
 # Foley & Co.
 
-## I built this for hackathon of Twilio under Task 2 , Implemented various features and twilio integration under its free credits
+A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You make the sounds. Felix turns them into radio plays. The public demo runs in your browser. Live Twilio testing is pending.
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
+
+## Try Line 13 · a lighthouse mystery
+
+The telephone wires were cut in 1952. Tonight the phone rang.
+
+1. Choose **Call Felix → Use buttons only → Play Line 13**. You can start without a microphone or a model download.
+2. **Answer the call** or **Trace the call**. Save the complete narrated WAV, then try the other choice.
+3. **Record knocks** and make two quick taps. Wait a beat before the third. Play Line 13 again and choose the same action. Listen for who followed Felix’s sister home.
+
+The original recording plays back with its timing intact. Felix takes a different path when the last knock is delayed. If the rhythm is unclear, the story uses a separate clue. Two choices across three timing outcomes give six authored endings. The free-form improvisation tools are separate. The browser uses a small pack of prerecorded Flite lines and mixes your sound locally. Save before restarting, replacing or erasing a take, or leaving the call.
 
 ## Rehearse the phone controls
 

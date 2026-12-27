@@ -24,6 +24,29 @@ class PhoneStory(unittest.TestCase):
         listener.transcribe.return_value = words
         return respond(self.call, listener, bytes(640))
 
+    def test_lighthouse(self):
+        self.record([150, 370, 980])
+        original = self.call.cue
+        self.say('Felix play line thirteen')
+        self.assertIn('wait', self.call.info['lines'][1])
+        self.say('answer the call')
+        self.assertIn('footsteps', self.call.info['lines'][0])
+        self.say('trace it')
+        self.assertIn('shadows', self.call.info['lines'][0])
+        digit(self.call,'3')
+        self.assertIn('shadows', self.call.info['lines'][2])
+        self.assertEqual(original,self.call.cue)
+        digit(self.call,'0')
+        self.assertFalse(self.call.custom)
+        self.assertFalse(self.call.cue)
+
+    def test_lighthouse_without_microphone(self):
+        self.say('line 13')
+        self.assertEqual(self.call.source, 'studio')
+        self.say('trace')
+        self.assertIn('tin can', self.call.info['lines'][0])
+        self.assertFalse(self.call.snapshot()['generated'])
+
     def test_recast_that_survives_interruption(self):
         self.record([150, 370, 980])
         cue = self.call.cue

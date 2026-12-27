@@ -88,6 +88,15 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send('Replay')}>Replay</button>
      <button onClick={()=>send(view.dark?'Original':'After dark')}>{view.dark?'Original':'After dark'}</button>
     </div>
+    <section className="line13" aria-label="Line 13">
+      <small>INTERACTIVE MYSTERY · LINE 13</small>
+      <p>{view.fork?'Answer the phone or follow the wire.':take?'Your recording is the clue.':'A disconnected phone rings. Try studio knocks or record three of your own above.'}</p>
+      <button onClick={()=>send('Line 13')}>{view.fork?'Restart mystery':'Play Line 13'}</button>
+      {view.fork&&<>
+        {['Answer','Trace'].map(q=><button key={q} aria-pressed={view.fork.choice===q.toLowerCase()} onClick={()=>send(q)}>{q} the call</button>)}
+        {view.fork.url&&<a download={'line-13-'+view.fork.choice+'.wav'} href={view.fork.url}>Save full play · WAV ↓</a>}
+      </>}
+    </section>
     <Keypad session={session} voice={voice} muted={muted} canRecord={canRecord} canTalk={hasVoice}/>
     <Production session={session} view={view} enabled={canRecord&&!muted}/>
     <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button><button onClick={()=>send(index===1?'Launch code':'Gavel')}>{index===1?'Make it a launch code':'Make it a gavel'}</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>

@@ -1,3 +1,6 @@
+import script from '../line13.json'
+import {ending,splice} from './line13.mjs'
+import {wav} from './recording.js'
 import {roles} from './episode.mjs'
 import {plan,writer} from './improvise.mjs'
 import {notes,printEffect} from './soundDesk.mjs'
@@ -20,7 +23,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  const showbook=production()
  const author=writer()
  const recent=[],savedScenes=[]
- function forgetScenes(){unpublish();recent.length=0;savedScenes.length=0;lastScene=null}
+ function forgetScenes(){clearFork();unpublish();recent.length=0;savedScenes.length=0;lastScene=null}
  let lastScene=null,useQwen=false
  let cueAt=Infinity,playingGenre
  function rememberCue(){
@@ -29,7 +32,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
- const show=patch=>{if(!closed)update({edition,master,artist:story.artist,bed:!!sounds.bed,accent:!!sounds.accent,hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
+ const show=patch=>{if(!closed)update({fork,edition,master,artist:story.artist,bed:!!sounds.bed,accent:!!sounds.accent,hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
  let sounds={},master=null,renderer=null,edition=0
  function cancelRender(){
    if(renderer){
@@ -394,12 +397,58 @@ export function createCall(ctx,scenes,index,update,hangup){
    if(mode==='silence')return say('That’s a wrap! A moment of silence, directed by '+(story.artist||'you')+'.')
    say(showbook.credits(story.artist,!!take))
  }
+ let fork=null
+ function clearFork(){
+   if(fork?.url)URL.revokeObjectURL(fork.url)
+   fork=null
+ }
+ async function mystery(choice){
+   const n=cut()
+   clearFork()
+   const rhythm=take?.rhythm||'regular'
+   const key=ending(rhythm,choice)
+   const request=loading=new AbortController()
+   show({status:'Line 13',line:'Connecting to the lighthouse…',notice:'',listening:false})
+   watchdog=setTimeout(()=>{if(valid(n))idle('Line busy. Try Line 13 again.')},15000)
+   try{
+     const res=await fetch('line13.json?v=1',{signal:request.signal})
+     if(!res.ok)throw Error()
+     const clips=await res.json()
+     const lines=await Promise.all(['opening',rhythm,key].map(k=>
+       mono(Uint8Array.from(atob(clips[k]),c=>c.charCodeAt(0)).buffer)))
+     const signal=take?.natural||await studioSignal(request.signal)
+     if(!valid(n))return
+     clearTimeout(watchdog)
+     loading=null
+     const {track,decision}=splice(lines,signal)
+     const node=ctx.createBufferSource()
+     node.buffer=ctx.createBuffer(1,track.length,8000)
+     node.buffer.copyToChannel(track,0)
+     node.connect(ctx.destination)
+     const line=choice?script[key]:[script.opening,script[rhythm],script.choice].join(' ')
+     fork={choice,rhythm,line,url:choice?URL.createObjectURL(wav(track,8000)):null}
+     node.onended=()=>{
+       if(!valid(n))return
+       source=null
+       ready(n)
+     }
+     source=node
+     node.start(0,choice?decision/8000:0)
+     show({status:'Line 13',line,notice:choice?'The full play is ready to save.':'Choose the next move.'})
+     if(voice&&!muted)listen(n)
+   }catch{
+     if(valid(n)){clearFork();idle('The lighthouse is offline. Retry Line 13.')}
+   }
+ }
  function command(raw){
    if(closed||!started||!raw.trim())return
    rememberCue()
    const q=direction(raw.slice(0,180),story.options(index))
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
+   if(/^(?:play |start )?line (?:13|thirteen)[.!?]?$/i.test(q))return mystery()
+   const pick=q.match(/^(answer|trace)(?: it| the call)?[.!?]?$/i)
+   if(fork&&pick)return mystery(pick[1].toLowerCase())
    const layer=q.match(/^(record|play|clear) (?:my )?(atmosphere|reply)$/i)
    if(layer){
      const slot=layer[2].toLowerCase()==='reply'?'accent':'bed'

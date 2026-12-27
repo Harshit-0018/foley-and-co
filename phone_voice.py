@@ -3,6 +3,7 @@ import audioop
 import base64
 import re
 from collections import deque
+from studio import LINE13
 from radio import prop_for
 from foley import RATE, FRAME
 
@@ -61,6 +62,13 @@ def respond(call, listener, audio):
     # Only repair explicit scene requests and non-destructive retake controls.
     cue = re.sub(r'^(?:in|and|im) provi(?:de|se|ze|des) (?=(?:a |the )?\w)', 'improvise ', cue)
     cue = re.sub(r'^((?:improvise|take us to|set it in) (?:a |the )?midnight )drain$', r'\g<1>train', cue)
+    fork = re.fullmatch(r'(?:play |start )?line (?:13|thirteen)(?: (answer|trace))?', cue)
+    if fork:
+        return call.line13(fork[1])
+    if isinstance(call.custom, tuple) and call.custom[0] == LINE13['opening']:
+        pick = re.fullmatch(r'(answer|trace)(?: it| the call)?', cue)
+        if pick:
+            return call.line13(pick[1])
     if call.pitches:
         cue = re.sub(r'^(previous|another) (?:cake|tape)$', r'\g<1> take', cue)
     effect = re.fullmatch(r'(?:sound effect|make it|add|use) (rain|sparks|applause|footsteps|silence|original sound|dry)', cue)

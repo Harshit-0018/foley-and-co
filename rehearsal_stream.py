@@ -9,7 +9,7 @@ from studio import Call, WINDOW
 from foley import FRAME, RATE
 
 PROMPT = 'Felix here! Press one to record three knocks, or two to borrow mine. Press pound to speak. Zero erases your take.'
-GUIDE = 'I am listening. Try submarine rescue, then say another take. Press pound to stop listening.'
+GUIDE = 'I am listening. Say line thirteen for a mystery, or improvise a submarine rescue. Press pound to stop listening.'
 KEYS = 'Press one. Knock three times or rustle paper for rain. You have three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Star stops. Zero erases.'
 
 
