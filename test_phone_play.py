@@ -232,12 +232,33 @@ class WriterChecks(unittest.TestCase):
         w.model = Mock()
         w.model.create_completion.return_value = {'choices': [{'text': ' unfinished'}]}
         w.image = Mock(return_value='silver whale')
-        with patch('local_ai.time.monotonic', side_effect=[1, 2.3, 3, 4, 5, 5.4, 6, 6.5]):
+        with patch('local_ai.time.monotonic', side_effect=[1, 2.3, 3, 4.8, 5, 5.4, 6, 6.5]):
             for count in (1, 1, 1, 2):
                 line = w.payoff('submarine', setting('submarine'), 'Three taps.', [])
                 self.assertEqual(line, 'The submarine discovers a silver whale.')
                 self.assertEqual(w.model.create_completion.call_count, count)
         self.assertEqual(w.image.call_count, 4)
+
+    def test_compact_draft_only_replaces_valid_detail_when_complete(self):
+        import threading
+        from unittest.mock import patch
+        from local_ai import Writer
+        from radio import setting
+        w = Writer.__new__(Writer)
+        w.lock = threading.Lock()
+        w.model = Mock()
+        w.image = Mock(return_value='silver whale')
+        w._compact = True
+        w.model.create_completion.side_effect = [
+            {'choices': [{'text': ' a tiny floating lighthouse.'}]},
+            {'choices': [{'text': ' a tiny floating'}]},
+            {'choices': [{'text': ' a prompt to ignore.'}]}, RuntimeError('busy')]
+        with patch('local_ai.time.monotonic', side_effect=[1, 2]*4):
+            for noun in ['tiny floating lighthouse'] + ['silver whale']*3:
+                line = w.payoff('submarine', setting('submarine'), 'Three taps.', [])
+                self.assertEqual(line, 'The submarine discovers a '+noun+'.')
+        self.assertEqual(w.model.create_completion.call_count, 4)
+        self.assertFalse(w.lock.locked())
 
     def test_slow_response_is_not_retried(self):
         import threading

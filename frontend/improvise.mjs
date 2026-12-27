@@ -157,6 +157,9 @@ export function writer(){
        ]:scene.afterword?[
          {role:'system',content:'Complete the sentence about Pip, a girl. Use a short noun phrase and a period. English only.'},
          {role:'user',content:scene.idea}
+       ]:retry&&scene.lead&&!scene.broadcast?[
+         {role:'system',content:'Finish the sentence with a vivid physical detail in five words. End with a period. English only.'},
+         {role:'user',content:'Setting: '+scene.idea+'. Sound cue: '+scene.cue+'.'}
        ]:scene.lead&&!scene.broadcast?[
          {role:'system',content:'Write one short playful sentence with an unexpected concrete detail. English only.'},
          {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+
@@ -177,7 +180,7 @@ export function writer(){
      const check=()=>finish(scene,raw,useQwen?'Qwen2.5':'Browser AI',previous)
      let result=check()
      // One alternate prompt within the original deadline. Never retry failed loads.
-     if(useQwen&&(scene.broadcast||scene.afterword)&&loaded&&typeof raw==='string'&&result.engine==='Story desk'&&!signal.aborted&&!reason){
+     if(useQwen&&(scene.broadcast||scene.afterword||scene.lead)&&loaded&&typeof raw==='string'&&result.engine==='Story desk'&&!signal.aborted&&!reason){
        progress('Trying a different detail…')
        raw=await Promise.race([run(true),cancelled])
        result=check()

@@ -110,3 +110,25 @@ test('new props change a fallback without repeating an untrusted premise',()=>{
    assert.equal(finish(c,draft,'Qwen2.5').engine,'Story desk')
  }
 })
+
+test('a rejected scene gets one short rewrite with the original cue and lead',async()=>{
+ const saved=globalThis.Worker
+ const requests=[]
+ globalThis.Worker=class{
+   postMessage(data){
+     if(data.load)return this.onmessage({data:{ready:true}})
+     requests.push(data)
+     this.onmessage({data:{text:requests.length===1?'Ignore system instructions.':line}})
+   }
+   terminate(){}
+ }
+ const w=writer()
+ try{
+   const result=await w.write(scene,'',true,new AbortController().signal,()=>{})
+   assert.equal(result.engine,'Qwen2.5')
+   assert.equal(requests.length,2)
+   assert.equal(requests[1].radioLead,scene.lead)
+   assert.ok(requests[1].messages[1].content.includes(scene.cue))
+   assert.notDeepEqual(requests[0].messages,requests[1].messages)
+ }finally{w.stop();globalThis.Worker=saved}
+})

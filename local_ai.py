@@ -174,7 +174,7 @@ class Writer:
             self.lock.release()
 
     def payoff(self, note, row, beat, recent):
-        """One scene and at most one short repair for the phone. No raw audio enters the prompt."""
+        """One open draft and one constrained detail at most. No raw audio enters the prompt."""
         from radio import acceptable, prop_for
         if not self.lock.acquire(blocking=False):
             return None
@@ -198,13 +198,11 @@ class Writer:
             # Under sustained contention, generate a constrained detail directly.
             # Only timings survive across turns, never caller content.
             compact = getattr(self, '_compact', False)
-            if not compact:
+            def draft(limit, tokens):
                 result = self.model.create_completion(prompt, seed=73+len(recent),
                     # Reserve time for constrained decoding under CPU contention.
-                    stopping_criteria=lambda ids, scores: time.monotonic()-began >= 1.25,
-                    temperature=.69, repeat_penalty=1.15, max_tokens=16, stop=['\n','<|im_end|>'])
-                elapsed = time.monotonic()-began
-                self._compact = elapsed >= 1.1
+                    stopping_criteria=lambda ids, scores: time.monotonic()-began >= limit,
+                    temperature=.69, repeat_penalty=1.15, max_tokens=tokens, stop=['\n','<|im_end|>'])
                 raw = result['choices'][0]['text']
                 line = None
                 if isinstance(raw,str) and re.search(r'[.!?]',raw):
@@ -212,6 +210,12 @@ class Writer:
                 if line and len(line.split()) >= len(lead.split())+3 and acceptable(line,row,recent):
                     if not ('pause' in beat.lower() and re.search('quick succession|without a pause|evenly spaced',line.lower())):
                         return line
+            if not compact:
+                line = draft(1.25, 16)
+                elapsed = time.monotonic()-began
+                self._compact = elapsed >= 1.1
+                if line:
+                    return line
                 # Leave room for narration. A slow model should not queue another attempt.
                 if elapsed > 2.5:
                     return None
@@ -222,11 +226,20 @@ class Writer:
             noun = self.image(prompt.rsplit('<|im_start|>assistant',1)[0], frame, topic, avoid)
             # Hysteresis keeps a busy CPU from bouncing between modes.
             if compact:
-                self._compact = time.monotonic()-began >= .8
+                detail_time = time.monotonic()-began
+                self._compact = detail_time >= .8
             if not noun:
                 return None
             repair = story_line(frame+'a '+noun+'.')
-            return repair if acceptable(repair,row,recent) else None
+            if not acceptable(repair,row,recent):
+                return None
+            if compact and .8 <= detail_time < 1.65:
+                # Keep the validated detail if the open continuation runs out of time.
+                try:
+                    return draft(2.45, 14) or repair
+                except (RuntimeError, ValueError, OSError):
+                    return repair
+            return repair
         finally:
             self.lock.release()
 
