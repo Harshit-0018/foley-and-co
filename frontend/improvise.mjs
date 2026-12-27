@@ -165,7 +165,9 @@ export function writer(){
          {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+
            (scene.prop?' Finish with a surprising object.':'')+' What happens next? Use ten words.'}
        ]:input
-       const req=scene.broadcast?detailRequest(scene,retry):{messages:short,radioLead:scene.afterword&&!retry?'A':scene.lead}
+       // An article steers “brings back” away from the incomplete “back to life” construction.
+       const lead=retry&&!scene.broadcast&&!scene.afterword&&scene.lead?.endsWith('brings back')?scene.lead+' a small':scene.lead
+       const req=scene.broadcast?detailRequest(scene,retry):{messages:short,radioLead:scene.afterword&&!retry?'A':lead}
        const pending=qwen(req.messages,line=>{if(loaded)limit(45000);progress(line)},req.radioLead)
        ownedJob=job
        return pending
@@ -183,6 +185,10 @@ export function writer(){
      if(useQwen&&(scene.broadcast||scene.afterword||scene.lead)&&loaded&&typeof raw==='string'&&result.engine==='Story desk'&&!signal.aborted&&!reason){
        progress('Trying a different detail…')
        raw=await Promise.race([run(true),cancelled])
+       if(!scene.broadcast&&!scene.afterword&&typeof raw==='string'){
+         const first=raw.match(/^[^.!?]+[.!?](?=\s|$)/)?.[0]
+         if(first)raw=first
+       }
        result=check()
      }
      if(result.engine==='Story desk'){

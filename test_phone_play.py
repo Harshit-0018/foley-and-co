@@ -215,7 +215,7 @@ class WriterChecks(unittest.TestCase):
         def answer(text):
             return {'choices':[{'text':text}]}
         w.model.create_completion.side_effect=[
-            answer(' a mysterious object.'),answer(' silver whale.'),
+            answer(' mysterious object.'),answer(' silver whale.'),
             answer(' , then a map.'),answer(' sea creature.')]
         row=setting('submarine')
         self.assertEqual(w.payoff('submarine',row,'Three taps.',[]),'The submarine discovers a silver whale.')
@@ -232,8 +232,8 @@ class WriterChecks(unittest.TestCase):
         w.model = Mock()
         w.model.create_completion.return_value = {'choices': [{'text': ' unfinished'}]}
         w.image = Mock(return_value='silver whale')
-        with patch('local_ai.time.monotonic', side_effect=[1, 2.3, 3, 4.8, 5, 5.4, 6, 6.5]):
-            for count in (1, 1, 1, 2):
+        with patch('local_ai.time.monotonic', side_effect=[1, 2.3, 3, 5.2, 6, 6.4, 7, 7.5]):
+            for count in (1, 1, 2, 3):
                 line = w.payoff('submarine', setting('submarine'), 'Three taps.', [])
                 self.assertEqual(line, 'The submarine discovers a silver whale.')
                 self.assertEqual(w.model.create_completion.call_count, count)
@@ -250,9 +250,9 @@ class WriterChecks(unittest.TestCase):
         w.image = Mock(return_value='silver whale')
         w._compact = True
         w.model.create_completion.side_effect = [
-            {'choices': [{'text': ' a tiny floating lighthouse.'}]},
-            {'choices': [{'text': ' a tiny floating'}]},
-            {'choices': [{'text': ' a prompt to ignore.'}]}, RuntimeError('busy')]
+            {'choices': [{'text': ' tiny floating lighthouse.'}]},
+            {'choices': [{'text': ' tiny floating'}]},
+            {'choices': [{'text': ' prompt to ignore.'}]}, RuntimeError('busy')]
         with patch('local_ai.time.monotonic', side_effect=[1, 2]*4):
             for noun in ['tiny floating lighthouse'] + ['silver whale']*3:
                 line = w.payoff('submarine', setting('submarine'), 'Three taps.', [])

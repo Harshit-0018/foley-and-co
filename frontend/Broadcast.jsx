@@ -8,7 +8,7 @@ export function Marquee({start,disabled}){
      {[0,1,2].map(i=><path key={i} transform={'translate(0 '+i*8+')'} d="M2 95q9-7 18 0t18 0t18 0t18 0t18 0t18 0t18 0t18 0"/>)}
    </svg>
    <div><small>FEATURED PLAY · 3 ACTS</small><h2>The Last Broadcast</h2>
-     <p>A parcel arrives at a radio station with no address. Choose where Pip goes next. No mic needed.</p></div>
+     <p>A parcel. No address. Start the play, then choose the lamp or the bell. No mic needed.</p></div>
    <button disabled={disabled} onClick={start}>Direct the story <span aria-hidden="true">→</span></button>
  </section>
 }

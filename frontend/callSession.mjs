@@ -1,3 +1,4 @@
+import {reading,takeNote} from './takeNotes.mjs'
 import {decide,chapter,stage,recall,motivation,revision,resumeScene,afterword} from './broadcast.mjs'
 import script from '../line13.json'
 import {ending,splice} from './line13.mjs'
@@ -223,8 +224,8 @@ export function createCall(ctx,scenes,index,update,hangup){
      const u=new SpeechSynthesisUtterance(line)
      const gentle=showbook.gentle||/nervous|scared|worried|afraid|gentler|too scary|go easy/i.test(cue)
      const style=delivery(index,/surprise me|give me a scare|make it tense/i.test(cue)?'darker':/joke|cheer me up|bored/i.test(cue)?'funny':cue,dark)
-     if(gentle){style.rate=.88;style.pitch=1}
-     u.lang='en-US';u.rate=style.rate;u.pitch=style.pitch
+     const read=reading(style,cue,gentle,dark)
+     u.lang='en-US';u.rate=read.rate;u.pitch=read.pitch
      u.onend=done
      u.onerror=()=>{if(valid(n)&&speaking){voice=false;idle(line);show({notice:'Read-aloud unavailable. Use the controls below.'})}}
      speaking=true
@@ -404,11 +405,11 @@ export function createCall(ctx,scenes,index,update,hangup){
          source=null
          if(scene.broadcast){
            const notice=scene.engine+(scene.reason?' · '+scene.reason:'')+(narrated&&scene.engine!=='Story desk'?' · AI detail in captions and WAV':'')
-           if(voice&&!muted)say(scene.line)
+           if(voice&&!muted)say(scene.line,null,scene.line.endsWith('?')?'question':'reveal')
            else idle(scene.opening+' '+scene.line)
            show({notice})
          }else if(voice&&!muted){
-           say(scene.line)
+           say(scene.line,null,scene.line.endsWith('?')?'question':'reveal')
            show({notice:scene.engine+(scene.reason?' · '+scene.reason:'')+' · Say “another take” or “replay”.'})
          }else{
            idle(scene.opening+' '+scene.line)
@@ -513,6 +514,8 @@ export function createCall(ctx,scenes,index,update,hangup){
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
    if(/^(?:start |play )?(?:the )?last broadcast$/i.test(q))return improvise('', 'start')
+   const note=takeNote(savedScenes,q)
+   if(note&&lastScene===savedScenes.at(-1)?.scene)return say(note)
    const bookmark=q.match(/^resume (?:at )?(lamp|bell)$/i)
    if(bookmark){
      forgetScenes()
@@ -568,6 +571,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      if(savedScenes.length<2)return say('Give me another take first.')
      unpublish()
      savedScenes.pop()
+     recent.splice(0,recent.length,...savedScenes.map(entry=>entry.scene.payoff))
      const saved=savedScenes.at(-1)
      mode=saved.mode
      clearFork()

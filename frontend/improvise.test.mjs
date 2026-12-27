@@ -127,7 +127,7 @@ test('a rejected scene gets one short rewrite with the original cue and lead',as
    const result=await w.write(scene,'',true,new AbortController().signal,()=>{})
    assert.equal(result.engine,'Qwen2.5')
    assert.equal(requests.length,2)
-   assert.equal(requests[1].radioLead,scene.lead)
+   assert.equal(requests[1].radioLead,scene.lead+' a small')
    assert.ok(requests[1].messages[1].content.includes(scene.cue))
    assert.notDeepEqual(requests[0].messages,requests[1].messages)
  }finally{w.stop();globalThis.Worker=saved}

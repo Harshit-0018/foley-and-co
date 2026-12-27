@@ -122,8 +122,10 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send('Improvise a submarine rescue')}>Submarine</button>
      <button onClick={()=>send('Improvise a midnight train')}>Midnight train</button>
      <button onClick={()=>send('Improvise a forest secret')}>Forest</button>
+     <button onClick={()=>send('Improvise a dragon tower')}>Dragon tower</button>
     </details>
     {view.hasScene&&!view.broadcast&&<button onClick={()=>send('Another take')}>Another take</button>}
+    {view.hasScene&&!view.broadcast&&view.canRestore&&<button onClick={()=>send('Compare takes')}>Compare takes</button>}
     {view.canRestore&&<button onClick={()=>send('Previous take')}>Previous take</button>}
     <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
      <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>
