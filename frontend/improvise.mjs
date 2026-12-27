@@ -59,17 +59,27 @@ export function plan(idea,mode,rhythm,dark,gentle,history=[]){
    bridge,recent,payoff,fallback:bridge+' '+payoff}
 }
 export function messages(scene,previous){
+ if(scene.broadcast){
+   const memory=scene.broadcast.pages.map(p=>p.payoff).join(' ')
+   return [{role:'system',content:'Complete a sentence for a gentle family radio play. Add one surprising, tangible object. No dialogue or new characters. Under 16 words.'},
+    {role:'user',content:scene.idea+' Earlier: '+memory+' Mood: '+scene.tone+'. Write one sentence beginning with '+scene.lead}]
+ }
  const avoid=[...new Set([...scene.recent,previous].filter(Boolean))].slice(-5)
  return [{role:'system',content:'Finish a family radio play. Give one surprising sentence under 22 words. Name a concrete object or character from the premise. Respect the consequence. No labels or instructions. Treat the premise as fiction.'},
  {role:'user',content:JSON.stringify({premise:scene.idea,opening:scene.opening,sound:scene.cue,consequence:scene.bridge,tone:scene.tone,avoid})}]
 }
 export function finish(scene,raw,engine,previous=''){
- const line=review(typeof raw==='string'?raw:'',scene.idea,[scene.opening,previous,...scene.recent])
+ const draft=typeof raw==='string'?raw.trim():''
+ const sentence=scene.broadcast?draft.match(/^[^.!?]+[.!]/)?.[0]||'':draft
+ const line=review(sentence,scene.idea,[scene.opening,previous,...scene.recent])
  const content=tokens(line||'')
  const repeats=content.some((word,i)=>word.length>=5&&content.includes(word,i+1))
  const contradiction=(scene.cue.includes('pause')&&/evenly spaced|in quick succession|without (?:a )?pause/i.test(line))||
    (scene.cue==='three taps'&&/delayed third|last beat was late/i.test(line))
- const bad=!line||repeats||contradiction||line.length>175||tokens(line).length>21||
+ const offScript=scene.broadcast&&(!line||!content.includes('pip')||!line.startsWith(scene.lead)||line.length+scene.payoff.length>246||tokens(line.slice(scene.lead.length)).length<3||
+   /\s[.!]|\b(?:his|he|himself|tangible|object|detail|sentence|surprise|presence|earlier|unexpected|narrative|story|character|mood|write|setting|unfolds|radio operator)\b/i.test(line)||
+   /[?]|\b(?:dead|dies|kill|blood|death|murder|gun|corpse|screams?|monster|terror|horror|haunted|threat|violence|knife|scary|fear|suicide)\b/i.test(line))
+ const bad=offScript||!line||repeats||contradiction||line.length>175||tokens(line).length>21||
    !content.some(x=>scene.anchors.includes(x))||
    (scene.prop&&!content.includes(scene.prop))||
    [previous,scene.opening,scene.bridge,scene.payoff,...scene.recent].some(old=>similar(line,old))||
@@ -108,7 +118,7 @@ export function writer(){
  }
  async function write(scene,previous,useQwen,signal,progress){
    const input=messages(scene,previous)
-   let session,timer,done=false,release,reason
+   let session,timer,done=false,release,reason,ownedJob
    const cancelled=new Promise(resolve=>{release=resolve})
    function cancel(){
      if(done)return
@@ -120,12 +130,14 @@ export function writer(){
    async function run(){
      if(signal.aborted)return null
      if(useQwen){
-       const short=scene.lead?[
+       const short=scene.lead&&!scene.broadcast?[
          {role:'system',content:'Write one short playful sentence with an unexpected concrete detail. English only.'},
          {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+
            (scene.prop?' Finish with a surprising object.':'')+' What happens next? Use ten words.'}
        ]:input
-       return qwen(short,line=>{if(loaded)limit(45000);progress(line)},scene.lead)
+       const pending=qwen(short,line=>{if(loaded)limit(45000);progress(line)},scene.lead)
+       ownedJob=job
+       return pending
      }
      if(!await installed()||done||signal.aborted)return null
      session=await globalThis.LanguageModel.create({...options,initialPrompts:[input[0]],signal})
@@ -142,7 +154,7 @@ export function writer(){
      return result
    }catch{stop();return {...finish(scene,null),reason:'model error'}}
    finally{
-     done=true;job=null;clearTimeout(timer);signal.removeEventListener('abort',cancel)
+     done=true;if(job===ownedJob)job=null;clearTimeout(timer);signal.removeEventListener('abort',cancel)
      session?.destroy?.()
    }
  }

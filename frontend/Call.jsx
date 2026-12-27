@@ -1,3 +1,4 @@
+import {Marquee,Act} from './Broadcast'
 import Keypad from './Keypad'
 import Production from './Production'
 import {treatments} from './soundDesk.mjs'
@@ -40,7 +41,8 @@ export default function Call({i,onOpen,onClose,disabled}){
    if(view.hasScene||status==='Improvising')modal.current?.querySelector('.callScript')?.scrollIntoView({block:'nearest'})
  },[view.hasScene,status])
  useEffect(()=>{if(view.open)modal.current.showModal()},[view.open])
- async function open(){
+ async function open(event,feature=false){
+   opener.current=event.currentTarget
    onOpen()
    set({index:i,open:true})
    try{
@@ -48,20 +50,24 @@ export default function Call({i,onOpen,onClose,disabled}){
      const call=createCall(ctx,scenes,i,patch=>set(v=>({...v,...patch})),end)
      session.current=call
      await ctx.resume()
-     if(session.current===call)call.ring()
+     if(session.current===call){
+       if(feature)call.answer(false,'broadcast')
+       else call.ring()
+     }
    }catch{if(modal.current)set({index:i,open:true,error:true})}
  }
  const send=q=>session.current?.command(q)
  return <>
+ <Marquee disabled={disabled} start={e=>open(e,true)}/>
  <div className="callBanner">
    <div><small>Browser call simulator</small><span>Turn three sounds into a radio episode with Felix.</span></div>
-   <button ref={opener} disabled={disabled} onClick={open}>{receiver()} Call Felix</button>
+   <button disabled={disabled} onClick={open}>{receiver()} Call Felix</button>
  </div>
  {view.open&&<dialog className="phone" ref={modal} aria-labelledby="caller" onCancel={e=>{e.preventDefault();end()}}>
    <div className="callMeta"><small>Browser simulation</small>{started?<Clock start={started}/>:<small>Incoming call</small>}</div>
    <div className={'receiver '+(started?'connected':'ringing')}>{receiver()}</div>
    <h2 id="caller">Felix</h2>
-   <div className="callTitle">{view.hasScene?'Improvised scene':scenes[index].title+' · '+scenes[index].genre}</div>
+   <div className="callTitle">{view.broadcast?'The Last Broadcast':view.fork?'Line 13':view.hasScene?'Improvised scene':scenes[index].title+' · '+scenes[index].genre}</div>
    {!started?<>{view.error?<p>Audio unavailable. Please try a browser with Web Audio.</p>:<>
     <p>No phone number or Twilio call. This rehearsal runs in your browser.</p>
     {hasVoice&&canRecord&&<>
@@ -78,6 +84,12 @@ export default function Call({i,onOpen,onClose,disabled}){
      <p>{line}</p>
      {notice&&<div>{notice}</div>}
     </div>
+    {view.broadcast&&<Act view={view} send={send} produce={()=>{
+      const panel=modal.current.querySelector('.production')
+      panel.open=true
+      panel.querySelector('summary').focus()
+      panel.scrollIntoView({block:'start'})
+    }}/>}
     {take&&<small className="takeLabel">{({held:'Delayed third tap',regular:'Three taps',unclear:'Sound take'})[take]} · Take saved in call<br/>{view.note}</small>}
     <label className="callFine" style={{display:'block'}}>Sound effect · <select style={{font:'inherit',padding:6,borderRadius:8,background:'#fff9eb',color:'#183630'}} value={view.mode} onChange={e=>send('Sound effect '+e.target.value)}>
      {Object.entries(treatments).map(([id,title])=><option key={id} value={id}>{title}</option>)}
@@ -88,7 +100,8 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send('Replay')}>Replay</button>
      <button onClick={()=>send(view.dark?'Original':'After dark')}>{view.dark?'Original':'After dark'}</button>
     </div>
-    <section className="line13" aria-label="Line 13">
+    {!view.broadcast&&<button onClick={()=>send('The Last Broadcast')}>Start The Last Broadcast</button>}
+    <section className="line13"  aria-label="Line 13">
       <small>INTERACTIVE MYSTERY · LINE 13</small>
       <p>{view.fork?'Answer the phone or follow the wire.':take?'Your recording is the clue.':'A disconnected phone rings. Try studio knocks or record three of your own above.'}</p>
       <button onClick={()=>send('Line 13')}>{view.fork?'Restart mystery':'Play Line 13'}</button>
@@ -99,7 +112,7 @@ export default function Call({i,onOpen,onClose,disabled}){
     </section>
     <Keypad session={session} voice={voice} muted={muted} canRecord={canRecord} canTalk={hasVoice}/>
     <Production session={session} view={view} enabled={canRecord&&!muted}/>
-    <div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button><button onClick={()=>send(index===1?'Launch code':'Gavel')}>{index===1?'Make it a launch code':'Make it a gavel'}</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>
+    {!view.broadcast&&<div className="callIdeas"><button onClick={()=>send('Recap')}>Recap</button><button onClick={()=>send(index===1?'Launch code':'Gavel')}>{index===1?'Make it a launch code':'Make it a gavel'}</button>{choices?.map(q=><button key={q} onClick={()=>send(q)}>{q}</button>)}</div>}
     <div className="callIdeas">{take&&<button onClick={()=>send('Quick show')}>Quick show with my take</button>}<button onClick={()=>send('Bring it back')}>Connect scenes</button><button onClick={()=>send('Credits')}>Roll credits</button></div>
     <details className="callFine">
      <summary style={{cursor:'pointer',color:'#a5e4bf',fontWeight:700}}>Improvise a scene</summary>
@@ -110,7 +123,7 @@ export default function Call({i,onOpen,onClose,disabled}){
      <button onClick={()=>send('Improvise a midnight train')}>Midnight train</button>
      <button onClick={()=>send('Improvise a forest secret')}>Forest</button>
     </details>
-    {view.hasScene&&<button onClick={()=>send('Another take')}>Another take</button>}
+    {view.hasScene&&!view.broadcast&&<button onClick={()=>send('Another take')}>Another take</button>}
     {view.canRestore&&<button onClick={()=>send('Previous take')}>Previous take</button>}
     <form onSubmit={e=>{e.preventDefault();send(input);edit('')}}>
      <input aria-label="Direct the call" value={input} placeholder="What if time stops?" maxLength={180} onChange={e=>edit(e.target.value)}/>

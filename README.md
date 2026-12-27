@@ -4,6 +4,24 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Direct The Last Broadcast
+
+[Open the studio](https://harshit-0018.github.io/foley-and-co/) and click **Direct the story**. No microphone or model installation is required. Pip, an island radio operator, receives a parcel addressed to a sound. You get two decisions and four possible endings.
+
+1. Choose **Ring the bell**. Ask Felix **Why?** to hear what Pip has at stake. Try **Softer tone** before making your next choice.
+2. Choose **Call him back**. Use **Rewind** and choose **Listen quietly** instead. **Story so far** follows your revised path.
+3. Choose **Produce all three acts**, add a name and render the WAV. The first export fetches the 21.5 MB Flite voice runtime. Save before ending the session.
+
+For a personal signal, choose **Call Felix → Use buttons only → Record knocks**, then **Start The Last Broadcast**. In voice mode you can say “play the last broadcast”, “first one”, “how does Pip feel?” or “rewind”. Use headphones for voice mode. Browser speech recognition may process audio online.
+
+### How Felix keeps the story together
+
+[The director](frontend/broadcast.mjs) tracks choices, the signal and previous scenes in the current browser call. [The writer](frontend/improvise.mjs) can add a short descriptive line using an installed browser model or opt-in Qwen. The plot and decisions are authored. Rejected or missing model output falls back to **Story desk**. The button version plays prerecorded dialogue with the signal. Generated details appear in captions and the export. Voice mode reads the generated version. The session sends no recording to a language model.
+
+[The mixer](frontend/episode.mjs) assembles only the chosen acts, with a signal in each. Rewind invalidates an old export. “Forget me” clears story memory, while “erase take” removes the recorded sounds. Downloaded files stay on your device. This feature runs in the browser. The inbound phone pilot remains separate and disabled.
+
+Rebuild the dialogue with `node frontend/make-broadcast.mjs` using FFmpeg with Flite and libmp3lame. Run `node --test frontend/*.test.mjs` for all paths and 1,200 simulated sessions. With the demo server running, `python broadcast_check.py` exercises two screen sizes. Set `EXPORT_WAV=1` to test the optional voice runtime and export.
+
 ## Try Line 13 · a lighthouse mystery
 
 The telephone wires were cut in 1952. Tonight the phone rang.

@@ -197,3 +197,22 @@ dialog.phone{box-sizing:border-box;max-height:94dvh;width:min(94vw,456px);border
 .line13 p{margin:6px auto;font-size:14px;line-height:1.4;max-width:36ch}
 .phone .line13 button[aria-pressed=true],.phone .line13 button:only-of-type{background:#ffdfae;color:#183630}
 .line13 a{display:block;color:#a5e4bf;font-weight:bold;padding:10px 0}
+.marquee{display:flex;align-items:center;gap:24px;margin-top:24px;padding:20px 26px;color:#163931;border:1px solid #ad956c;border-radius:9px;background:#fff2d6 url(grain.png);background-blend-mode:soft-light}
+.marquee svg{width:138px;flex:none}
+.marquee small,.act small{font:700 11px/1.4 monospace;letter-spacing:1.6px}
+.marquee h2{font:620 clamp(25px,3.4vw,43px)/1.1 Fraunces,serif;margin:6px 0;letter-spacing:-.035em}
+.marquee p{font-size:15px;line-height:1.4;margin:0;max-width:45ch}
+.marquee button{margin-left:auto;flex:none;border-radius:28px;background:#173e36;color:#fff5dc;font-weight:700;padding:14px 20px}
+.marquee button:hover{background:#863b27}
+.marquee+.callBanner{margin-top:10px}
+.phone .act{padding:12px;margin-bottom:14px;border:1px solid #62837a;border-radius:14px;background:#173c35}
+.act>div,.act footer{display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap}
+.act>div{margin-bottom:8px;color:#fbd89e}
+.act i{width:10px;height:4px;background:currentColor}
+.act span{margin-left:auto;font-size:13px}
+.act small{margin-right:6px}
+.act p{font-size:14px;margin:6px 0}
+.phone .act .pick{background:#ffdfac;color:#163931;font-weight:700}
+.phone .act .pick:hover{background:white}
+.phone .act footer button{font-size:13px;padding:8px 5px;margin:0;background:transparent;border:none;color:#c8eade;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:720px){.marquee{gap:14px;display:grid;grid-template-columns:66px 1fr;padding:16px}.marquee svg{width:100%}.marquee button{grid-column:1/-1;width:100%}.marquee p{font-size:14px}.marquee small{font-size:10px;letter-spacing:1px}}

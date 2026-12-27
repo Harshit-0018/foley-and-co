@@ -3,7 +3,7 @@ import {printEffect} from './soundDesk.mjs'
 export const rate=16000
 export const slots=['lead','bed','accent']
 export const roles={lead:'Signal',bed:'Atmosphere',accent:'Reply'}
-const titles={submarine:'The Last Echo',conductor:'Platform Zero',fox:'The Door in the Oak',
+const titles={pip:'The Last Broadcast',submarine:'The Last Echo',conductor:'Platform Zero',fox:'The Door in the Oak',
  judge:'A Feather in Evidence',astronaut:'The Other Earth',dragon:'The Last Candle',
  puppet:'An Empty House',baker:'The Floating Bakery'}
 export function credit(text){
@@ -15,6 +15,7 @@ export function script(scene,artist,clips,pronunciation=""){
  const spoken=credit(pronunciation.trim()||who)
  const lines=['Foley and Company presents, '+title+'.','I am Felix. Keep your ears open. Every sound has a part to play.',
    ...(clips.bed?['Listen closely. This is where our story begins.','bed']:[]),
+   ...(scene.broadcast?scene.broadcast.pages.slice(0,-1).flatMap(p=>[p.opening,'lead',p.bridge,p.payoff]):[]),
    scene.opening,'lead',scene.bridge,
    ...(clips.accent?['And then, something answers.','accent']:[]),
    scene.payoff,'echo','Sound design by '+spoken+'. Directed and performed by Felix.','Until next time, keep listening.']

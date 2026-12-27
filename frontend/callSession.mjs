@@ -1,3 +1,4 @@
+import {decide,chapter,stage,recall,motivation} from './broadcast.mjs'
 import script from '../line13.json'
 import {ending,splice} from './line13.mjs'
 import {wav} from './recording.js'
@@ -32,7 +33,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
- const show=patch=>{if(!closed)update({fork,edition,master,artist:story.artist,bed:!!sounds.bed,accent:!!sounds.accent,hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
+ const show=patch=>{if(!closed)update({broadcast:lastScene?.broadcast,gentle:showbook.gentle,fork,edition,master,artist:story.artist,bed:!!sounds.bed,accent:!!sounds.accent,hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
  let sounds={},master=null,renderer=null,edition=0
  function cancelRender(){
    if(renderer){
@@ -91,7 +92,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    try{
      const lead=take?.natural||await studioSignal(request.signal)
      if(!current())return
-     const w=renderer=new Worker('episode-worker.js?v=1')
+     const w=renderer=new Worker('episode-worker.js?v=2')
      w.onmessage=({data})=>{
        if(!current()||w!==renderer)return
        if(data.progress)return show({rendering:data.progress})
@@ -331,15 +332,38 @@ export function createCall(ctx,scenes,index,update,hangup){
    }catch{if(valid(n))idle('Microphone unavailable. Tap Studio knocks to play without recording.')}
  }
  // The model supplies prose only. The actual cue always comes from the audio desk.
+ let dialogue
+ async function broadcastTrack(scene,signal,request){
+   if(!dialogue){
+     const res=await fetch('broadcast.json?v=1',{signal:request.signal})
+     if(!res.ok)throw Error()
+     dialogue=await res.json()
+   }
+   const {pages,choices}=scene.broadcast
+   const {resolution}=pages.at(-1)
+   const keys=[scene.opening,scene.bridge,resolution]
+   if(choices.length)keys.push(choices.join(' or ')+'?')
+   const parts=await Promise.all(keys.map(line=>mono(Uint8Array.from(atob(dialogue[line]),c=>c.charCodeAt(0)).buffer)))
+   parts.splice(1,0,signal)
+   const length=parts.reduce((sum,a)=>sum+a.length+1200,0)
+   const out=ctx.createBuffer(1,length,8000)
+   let offset=0
+   for(const part of parts){
+     out.copyToChannel(part,0,offset)
+     offset+=part.length+1200
+   }
+   return out
+ }
  async function performScene(scene){
    const n=cut()
    show({status:scene.engine,line:scene.opening,notice:'',listening:false})
    const request=loading=new AbortController()
+   watchdog=setTimeout(()=>{if(valid(n))idle(scene.opening+' '+scene.line)},12000)
    try{
      const samples=take?new Float32Array(8000):await studioSignal(request.signal)
      if(!valid(n)||request.signal.aborted)return
-     loading=null
      const node=ctx.createBufferSource()
+     let buffer
      const primary=renderCall(ctx,samples,take,0,mode)
      if(sounds.bed||sounds.accent||take){
        const intro=sounds.bed?Math.round(sounds.bed.length*.8):0
@@ -349,18 +373,31 @@ export function createCall(ctx,scenes,index,update,hangup){
        if(sounds.bed)track.set(sounds.bed.map(v=>v*.42))
        signal.forEach((v,i)=>{track[intro+i]=Math.max(-1,Math.min(1,v+track[intro+i]))})
        if(sounds.accent)track.set(sounds.accent,offset)
-       node.buffer=ctx.createBuffer(1,track.length,8000)
-       node.buffer.copyToChannel(track,0)
-     }else node.buffer=primary
+       buffer=ctx.createBuffer(1,track.length,8000)
+       buffer.copyToChannel(track,0)
+     }else buffer=primary
+     const narrated=scene.broadcast&&(!voice||muted)
+     if(narrated){
+       buffer=await broadcastTrack(scene,buffer.getChannelData(0),request)
+       if(!valid(n)||request.signal.aborted)return
+     }
+     loading=null
+     clearTimeout(watchdog)
+     node.buffer=buffer
      node.connect(ctx.destination)
      const startCue=()=>{
        const turn=id
        source=node;cueAt=Infinity
-       show({line:scene.opening,status:scene.engine+' · '+(mode==='silence'?'Pause':take?'Your take':'Studio take')})
+       show({line:narrated?scene.opening+' '+scene.line:scene.opening,notice:narrated&&scene.engine!=='Story desk'?'AI detail in captions and WAV. Studio narration plays the scripted lines.':'',status:scene.engine+' · '+(mode==='silence'?'Pause':take?'Your take':'Studio take')})
        node.onended=()=>{
          if(!valid(turn)||source!==node)return
          source=null
-         if(voice&&!muted){
+         if(scene.broadcast){
+           const notice=scene.engine+(scene.reason?' · '+scene.reason:'')+(narrated&&scene.engine!=='Story desk'?' · AI detail in captions and WAV':'')
+           if(voice&&!muted)say(scene.line)
+           else idle(scene.opening+' '+scene.line)
+           show({notice})
+         }else if(voice&&!muted){
            say(scene.line)
            show({notice:scene.engine+(scene.reason?' · '+scene.reason:'')+' · Say “another take” or “replay”.'})
          }else{
@@ -372,22 +409,24 @@ export function createCall(ctx,scenes,index,update,hangup){
      }
      if(voice&&!muted)say(scene.opening,startCue,'recast')
      else startCue()
-   }catch{if(valid(n)&&!request.signal.aborted)idle('Audio unavailable. '+scene.line)}
+   }catch{if(valid(n)&&!request.signal.aborted)idle('Audio unavailable. '+scene.opening+' '+scene.line)}
  }
- async function improvise(idea){
+ async function improvise(idea,key){
+   clearFork()
    const n=cut()
    const request=loading=new AbortController()
    const progress=line=>{if(valid(n)&&!request.signal.aborted)show({line})}
    unpublish()
    show({status:'Improvising',line:useQwen?'Preparing Qwen…':'Checking for an installed language model…',notice:'',listening:false})
    listen(n)
-   const draft=plan(idea,mode,take?.rhythm,dark,showbook.gentle,recent)
-   const scene=await author.write(draft,lastScene?.line||'',useQwen,request.signal,progress)
+   const draft=key?chapter(key,lastScene,take?.rhythm,showbook.gentle,mode):plan(idea,mode,take?.rhythm,dark,showbook.gentle,recent)
+   let scene=await author.write(draft,lastScene?.line||'',useQwen,request.signal,progress)
    if(!valid(n)||request.signal.aborted)return
    loading=null
    recent.push(scene.payoff)
    if(recent.length>5)recent.shift()
-   if(scene.engine!=='Story desk')scene.line=scene.bridge+' '+scene.line
+   if(key)scene=stage(scene)
+   else if(scene.engine!=='Story desk')scene.line=scene.bridge+' '+scene.line
    savedScenes.push({scene,mode})
    if(savedScenes.length>5)savedScenes.shift()
    lastScene=scene
@@ -405,6 +444,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  async function mystery(choice){
    const n=cut()
    clearFork()
+   lastScene=null;unpublish()
    const rhythm=take?.rhythm||'regular'
    const key=ending(rhythm,choice)
    const request=loading=new AbortController()
@@ -443,9 +483,33 @@ export function createCall(ctx,scenes,index,update,hangup){
  function command(raw){
    if(closed||!started||!raw.trim())return
    rememberCue()
-   const q=direction(raw.slice(0,180),story.options(index))
+   const branch=lastScene?.broadcast?.choices
+   const q=direction(raw.slice(0,180),branch?.length?branch:story.options(index))
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
+   if(/^(?:start |play )?(?:the )?last broadcast$/i.test(q))return improvise('', 'start')
+   if(lastScene?.broadcast){
+     if(/^(?:first|second|first one|second one|one|two)$/i.test(raw.trim())&&!lastScene.broadcast.choices.length)return say('That was the last act. Rewind to try a different ending.')
+     if(/^(?:call me |my name is |forget my name|who am i|what.s my name|do you remember me)/i.test(q)){
+       unpublish()
+       return say(story.reply(index,q,take?.rhythm))
+     }
+     if(/^(?:rewind|go back)$/i.test(q)&&lastScene.broadcast.path.length)return command('Previous take')
+     const next=decide(lastScene,raw.replace(/^(?:hey )?felix[, ]+/i,''))||decide(lastScene,q)
+     if(next)return improvise('',next)
+     if(/^(?:why|what changed|why did that happen|how does pip feel|what does pip want|what should i do|i don.t know)$/i.test(q))return say(motivation(lastScene))
+     if(/^(?:what do you remember|who is pip|recap|what happened|remember my choices)$/i.test(q))return say(recall(lastScene))
+     if(/^(?:make it gentler|go easy on me|too scary|i.m scared|i am scared|make it tense|i.m brave)$/i.test(q)){
+       const soft=!/brave|tense/i.test(q)
+       showbook.react(soft?'make it gentler':'make it tense')
+       return say(soft?'We can slow down. I’ll stay with you and Pip.':'All right. Let’s see what Pip does next.')
+     }
+     if(/^(?:go on|help|what now|what are my choices)$/i.test(q)){
+       const options=lastScene.broadcast.choices
+       return say(options.length?'Say '+options.join(' or ')+'.':'That’s our ending. Rewind, or produce all three acts.')
+     }
+     if(/^(?:another take|improvise again)$/i.test(q))return performScene(lastScene)
+   }
    if(/^(?:play |start )?line (?:13|thirteen)[.!?]?$/i.test(q))return mystery()
    const pick=q.match(/^(answer|trace)(?: it| the call)?[.!?]?$/i)
    if(fork&&pick)return mystery(pick[1].toLowerCase())
@@ -462,6 +526,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      savedScenes.pop()
      const saved=savedScenes.at(-1)
      mode=saved.mode
+     clearFork()
      lastScene=saved.scene
      return performScene(lastScene)
    }
@@ -573,6 +638,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      if(started)return
      started=true;stopRing();cut();voice=withVoice
      show({started:Date.now()})
+     if(quick==='broadcast')return improvise('', 'start')
      if(quick)return play(null,1)
      if(voice)say('Felix here. You’re my sound artist. After the beep, knock three times or rustle paper for rain. Delay the last knock for a darker ending.',record)
      else idle('Felix here. Try three knocks, one snap, a clap or rustling paper. Or choose an effect for my studio take.')
