@@ -6,7 +6,7 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 ## Direct The Last Broadcast
 
-[Open the studio](https://harshit-0018.github.io/foley-and-co/) and click **Direct the story**. No microphone or model installation is required. Pip, an island radio operator, receives a parcel addressed to a sound. You get two decisions and four possible endings.
+[Open the studio](https://harshit-0018.github.io/foley-and-co/) and click **Direct the story**. No microphone or model installation is required. Pip, an island radio operator, receives a parcel addressed to a sound. Two choices lead to four destinations. A late third knock gives each destination a different ending.
 
 1. Choose **Ring the bell**. Ask Felix **Why?** to hear what Pip has at stake. Try **Softer tone** before making your next choice.
 2. Choose **Call him back**. Use **Rewind** and choose **Listen quietly** instead. **Story so far** follows your revised path.
@@ -14,11 +14,20 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 For a personal signal, choose **Call Felix → Use buttons only → Record knocks**, then **Start The Last Broadcast**. In voice mode you can say “play the last broadcast”, “first one”, “how does Pip feel?” or “rewind”. Use headphones for voice mode. Browser speech recognition may process audio online.
 
+### Try a retake
+
+- Change your mind mid-sentence. Try “Light the lamp, no wait, ring the bell.” Ask for **Story so far** to hear which choice stuck.
+- Pick **The next morning** after the last act for a short afterword. It can use the local writer or a scripted line. The afterword leaves your WAV and ending unchanged.
+- Type or say **resume lamp** or **resume bell** on another visit to return to act two. These phrases are bookmarks anyone can use. The studio recreates the branch with your current sound or studio knocks. It does not save your number, earlier takes or generated lines.
+- To compare endings, record three evenly spaced knocks and follow the bell, then listen quietly. Try the same choices with two quick knocks and a long wait before the third. Listen for where the answer comes from.
+
+The [offline phone adapter](PHONE.md) follows the same story. Its speech controls, per-call sound layers and signed media stream can be tested on loopback. The public web player does not place a call.
+
 ### How Felix keeps the story together
 
 [The director](frontend/broadcast.mjs) tracks choices, the signal and previous scenes in the current browser call. [The writer](frontend/improvise.mjs) can add a short descriptive line using an installed browser model or opt-in Qwen. In The Last Broadcast, Felix asks for a prop that fits the act and tone, then works that detail into the narration. Qwen gets one alternate prompt if its first draft fails the checks. The retry shares the same deadline and model. Cut stops both attempts. The plot and decisions are authored. Rejected or missing model output falls back to **Story desk**. The button version plays prerecorded dialogue with the signal. Generated details appear in captions and the export. Voice mode reads the generated version. The session sends no recording to a language model.
 
-[The mixer](frontend/episode.mjs) assembles only the chosen acts, with a signal in each. Rewind invalidates an old export. “Forget me” clears story memory, while “erase take” removes the recorded sounds. Downloaded files stay on your device. This feature runs in the browser. The inbound phone pilot remains separate and disabled.
+[The mixer](frontend/episode.mjs) assembles only the chosen acts, with a signal in each. Rewind invalidates an old export. “Forget me” clears story memory, while “erase take” removes the recorded sounds. Downloaded files stay on your device. This feature runs in the browser. The phone adapter reads the same [story script](broadcast.json) with its own narration. The inbound pilot remains disabled.
 
 Rebuild the dialogue with `node frontend/make-broadcast.mjs` using FFmpeg with Flite and libmp3lame. Run `node --test frontend/*.test.mjs` for all paths and 1,200 simulated sessions. With the demo server running, `python broadcast_check.py` exercises two screen sizes. Set `EXPORT_WAV=1` to test the optional voice runtime and export.
 

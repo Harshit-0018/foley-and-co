@@ -20,7 +20,9 @@ export function Act({view,send,produce}){
    {path.length>0&&<p>{path.join(' → ')}</p>}
    {choices.map(q=><button className="pick" key={q} disabled={busy} onClick={()=>send(q)}>{q}</button>)}
    {!choices.length&&<button className="pick" onClick={produce}>Produce all three acts</button>}
+   {path.length>0&&<small>Return to act two · Say or type “resume {path[0].includes('lamp')?'lamp':'bell'}”</small>}
    <footer>
+     {!choices.length&&<button disabled={busy} onClick={()=>send('Tomorrow')}>The next morning</button>}
      {path.length>0&&<button aria-label="Rewind" onClick={()=>send('Previous take')}>↶ Rewind</button>}
      <button onClick={()=>send('Recap')}>Story so far</button>
      <button onClick={()=>send('Why')}>Why?</button>

@@ -1,4 +1,4 @@
-import {decide,chapter,stage,recall,motivation} from './broadcast.mjs'
+import {decide,chapter,stage,recall,motivation,revision,resumeScene,afterword} from './broadcast.mjs'
 import script from '../line13.json'
 import {ending,splice} from './line13.mjs'
 import {wav} from './recording.js'
@@ -335,7 +335,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  let dialogue
  async function broadcastTrack(scene,signal,request){
    if(!dialogue){
-     const res=await fetch('broadcast.json?v=1',{signal:request.signal})
+     const res=await fetch('broadcast.json?v=2',{signal:request.signal})
      if(!res.ok)throw Error()
      dialogue=await res.json()
    }
@@ -432,6 +432,21 @@ export function createCall(ctx,scenes,index,update,hangup){
    lastScene=scene
    return performScene(scene)
  }
+ async function tomorrow(){
+   const draft=afterword(lastScene)
+   if(!draft)return say('We have a choice to make first. '+lastScene.broadcast.choices.join(' or ')+'?')
+   const n=cut()
+   const request=loading=new AbortController()
+   show({status:'Improvising',line:'One morning later…',notice:''})
+   listen(n)
+   const reply=await author.write(draft,lastScene.line,useQwen,request.signal,line=>{
+     if(valid(n))show({line})
+   })
+   if(!valid(n)||request.signal.aborted)return
+   loading=null
+   say(reply.line)
+   show({notice:reply.engine+' · Afterword only. Your recording is unchanged.'})
+ }
  function credits(){
    if(mode==='silence')return say('That’s a wrap! A moment of silence, directed by '+(story.artist||'you')+'.')
    say(showbook.credits(story.artist,!!take))
@@ -484,11 +499,28 @@ export function createCall(ctx,scenes,index,update,hangup){
    if(closed||!started||!raw.trim())return
    rememberCue()
    const branch=lastScene?.broadcast?.choices
-   const q=direction(raw.slice(0,180),branch?.length?branch:story.options(index))
+   const q=direction(revision(raw.slice(0,180)),branch?.length?branch:story.options(index))
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
    if(/^(?:start |play )?(?:the )?last broadcast$/i.test(q))return improvise('', 'start')
+   const bookmark=q.match(/^resume (?:at )?(lamp|bell)$/i)
+   if(bookmark){
+     forgetScenes()
+     for(const scene of resumeScene(bookmark[1].toLowerCase(),take?.rhythm,showbook.gentle,mode)){
+       savedScenes.push({scene,mode})
+       lastScene=scene
+     }
+     return performScene(lastScene)
+   }
    if(lastScene?.broadcast){
+     if(/^(?:what happens next|the next morning|one day later|tomorrow|and then|afterword)$/i.test(q))return tomorrow()
+     if(/^(?:bookmark|save my place|remember this place)$/i.test(q)){
+       const route=lastScene.broadcast.path[0]
+       return say(route?'Next time, say resume '+(route.includes('lamp')?'lamp':'bell')+'. That brings back act two. Your sounds stay private.':'Choose the lamp or bell first.')
+     }
+     if(/^(?:help|what are my options|what can i do|say that again)$/i.test(q))
+       return say(lastScene.broadcast.choices.length?'Your cue. '+lastScene.broadcast.choices.join(' or ')+'?':'That is a wrap. Say rewind to change the ending.')
+
      if(/^(?:first|second|first one|second one|one|two)$/i.test(raw.trim())&&!lastScene.broadcast.choices.length)return say('That was the last act. Rewind to try a different ending.')
      if(/^(?:call me |my name is |forget my name|who am i|what.s my name|do you remember me)/i.test(q)){
        unpublish()
@@ -509,6 +541,8 @@ export function createCall(ctx,scenes,index,update,hangup){
        return say(options.length?'Say '+options.join(' or ')+'.':'That’s our ending. Rewind, or produce all three acts.')
      }
      if(/^(?:another take|improvise again)$/i.test(q))return performScene(lastScene)
+     if(/^(?:who|what|why|when|where|how)\b/i.test(q)&&!/^what if we were in /i.test(q))
+       return say(motivation(lastScene))
    }
    if(/^(?:play |start )?line (?:13|thirteen)[.!?]?$/i.test(q))return mystery()
    const pick=q.match(/^(answer|trace)(?: it| the call)?[.!?]?$/i)
@@ -537,6 +571,8 @@ export function createCall(ctx,scenes,index,update,hangup){
    const keep=q.match(/^keep (?:the |my )?([a-z]+)(?:,? (?:but )?(?:move|switch|take us|go|set it) (?:to|in) (.+))?[.!?]?$/i)
    if(lastScene?.prop&&keep&&keep[1].toLowerCase()===lastScene.prop)
      return improvise(keep[2]?keep[2]+' with a '+lastScene.prop:lastScene.idea)
+   const unexpected=q.match(/^(?:make it about|imagine|what if we were in|put us in|move us to) (.{2,120})$/i)
+   if(unexpected)return improvise(unexpected[1])
    const pitch=q.replace(/^(?:wait|actually|hold on)[, ]+/i,'').match(/^(?:improvise|make (?:it|this) a scene|set (?:it|this) in|take us to|rewrite)(?: +(.+))?$/i)
    if(pitch||/\bmake (?:this|it) a scene (?:inside|in) /i.test(q))return improvise(pitch?(pitch[1]||'a submarine'):q)
    if(lastScene&&/^(?:replay|play it again|play again)$/i.test(q))return performScene(lastScene)

@@ -55,6 +55,22 @@ class Listener:
         return ' '.join(words).strip()[:240]
 
 
+def recognize_choice(model, pcm, choices):
+    """Second pass limited to reversible story directions, with an unknown-word path."""
+    from vosk import KaldiRecognizer
+    if not pcm or len(pcm) > 4*32000:
+        return ''
+    decoder = KaldiRecognizer(model,16000,json.dumps([*choices,'[unk]']))
+    decoder.SetWords(True)
+    decoder.AcceptWaveform(pcm)
+    result=json.loads(decoder.FinalResult())
+    text=result.get('text','')
+    words=result.get('result',[])
+    if text in choices and words and min(w['conf'] for w in words)>=.72:
+        return text
+    return ''
+
+
 if __name__ == '__main__':
     install()
     print('Speech model ready at', MODEL)

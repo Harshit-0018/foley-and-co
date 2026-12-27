@@ -95,3 +95,18 @@ test('cut while downloading discards late worker output',async()=>{
    assert.equal(stops,1)
  }finally{delete globalThis.Worker}
 })
+
+test('new props change a fallback without repeating an untrusted premise',()=>{
+ const museum=plan('museum of shadows with a map','dry')
+ const tower=plan('clockwork lighthouse with a mirror','dry')
+ assert.match(museum.payoff,/ink trail/)
+ assert.match(tower.payoff,/mirror/)
+ assert.notEqual(plan(tower.idea,'dry',null,false,false,[tower.payoff]).payoff,tower.payoff)
+ const c=plan('submarine with a compass','dry')
+ for(const draft of ['The submarine uses the compass to find a weapon.',
+  'The submarine uses the compass to find a mysterious object.',
+  'The submarine uses the compass to find , then disappears.',
+  'The submarine uses the compass to find a.']){
+   assert.equal(finish(c,draft,'Qwen2.5').engine,'Story desk')
+ }
+})

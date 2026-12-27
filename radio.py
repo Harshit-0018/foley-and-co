@@ -42,7 +42,9 @@ def fresh(line, recent):
     return all(len(a & words(old)) < .72 * len(a | words(old)) for old in recent)
 
 
-def fallback(row, recent, held):
+def fallback(row, recent, held, prop=None):
+    if prop and fresh(PROPS[prop][2], recent[-5:]):
+        return PROPS[prop][2]
     options = row['endings']
     if held:
         options = options[1:] + options[:1]
@@ -50,6 +52,19 @@ def fallback(row, recent, held):
 
 
 def acceptable(line, row, recent):
+    # Reject fragments, prompt echoes and violent details before any voice rendering.
+    if not line or re.search(r'(?i)\b(?:weapons?|gun|knife|blood|kill|corpse|poison|suicide|death|murder|severed|a finger|physical detail|is been|at age zero)\b',line):
+        return False
+    if re.search(r'(?i)\b(map|key|bell|fox|cup|toy)\b.*\b\1\b',line):
+        return False
+    if re.search(r'(?i)\s[,!.?]|\b(?:objects?|items?|something|stuff|things?|unexpected detail|concrete detail|new detail|mysterious sound)\b', line):
+        return False
+    if re.search(r'(?i)\b(?:treasures?|inside|the|an?|to|with|of|from|and|in)[.!?]$',line):
+        return False
+    if re.findall(r'[a-z]+',line.lower()).count(row['actor'])>1:
+        return False
+    if 'treasure' in words(line) and any('treasure' in words(old) for old in recent):
+        return False
     return bool(line and not re.search(r'(?i)\b([a-z]{4,})\b.*\b\1\b', line) and
                 words(line) & (words(row['terms']) | {row['actor']}) and
                 fresh(line, [row['opening'], row['steady'], row['held'], *recent[-5:]]) and

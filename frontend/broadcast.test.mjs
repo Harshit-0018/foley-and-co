@@ -73,3 +73,58 @@ test('a cancelled browser prompt cannot overwrite the next choice',async()=>{
    release('Inside the parcel Pip finds a stolen anchor.')
  }finally{w.stop();globalThis.LanguageModel=previous}
 })
+
+import {afterword,revision,resumeScene,motivation} from './broadcast.mjs'
+
+test('a correction only revises a creative instruction',()=>{
+ const root=turn('start')
+ for(const phrase of ['lamp, no wait, ring the bell','first actually second','lamp — scratch that, bell','light the lamp I mean ring the bell']){
+   assert.equal(decide(root,phrase),'bell',phrase)
+ }
+ assert.equal(revision('make it a courtroom, actually take us to a train'),'take us to a train')
+ for(const command of ['erase take','hang up','record knocks','forget me']){
+   const raw='first actually '+command
+   assert.equal(revision(raw),raw)
+ }
+})
+test('all four held endings have different dialogue and survive a two-word bookmark',()=>{
+ const results=new Set()
+ for(const key of ['lamp','bell']){
+   const [first,mid]=resumeScene(key,'held',false,'dry')
+   assert.equal(first.broadcast.pages.length,1)
+   assert.equal(mid.broadcast.pages.length,2)
+   const regular=resumeScene(key,'regular',false,'dry')[1]
+   const silent=resumeScene(key,'held',false,'silence')[1]
+   for(const choice of mid.broadcast.choices){
+     const next=decide(mid,choice)
+     const end=turn(next,mid,'held')
+     assert.notEqual(end.payoff,turn(next,regular).payoff)
+     assert.equal(turn(next,silent,'held',false,'silence').payoff,turn(next,regular).payoff)
+     assert.match(motivation(end),/pause/)
+     assert.ok(script(end,'Sam',{}).lines.includes(end.payoff))
+     results.add(end.payoff)
+   }
+ }
+ assert.equal(results.size,4)
+ assert.throws(()=>resumeScene('sail'))
+})
+test('afterword stays separate from the master and rejects fragments',()=>{
+ const [,mid]=resumeScene('lamp','regular',false,'dry')
+ assert.equal(afterword(mid),null)
+ const end=turn('sail',mid)
+ const before=script(end,'Pat',{})
+ const draft=afterword(end)
+ const text='The next morning Pip pours tea for the lighthouse keeper.'
+ assert.equal(finish(draft,text,'Qwen2.5').line,text)
+ for(const bad of ['The next morning Pip','The next morning Pip writes','The next morning Pip asks a question?','The next morning Pip clicks the button.']){
+   assert.equal(finish(draft,bad,'Qwen2.5').engine,'Story desk')
+ }
+ assert.deepEqual(script(end,'Pat',{}),before)
+})
+
+test('afterwords reject malformed continuations and pronoun drift',()=>{
+ const [,mid]=resumeScene('bell','regular',false,'dry')
+ const d=afterword(turn('call',mid))
+ for(const text of [' , who is a girl, to fetch him.', ' his missing keys.', ' a mysterious object.'])
+   assert.equal(finish(d,d.lead+text,'Qwen2.5').engine,'Story desk')
+})

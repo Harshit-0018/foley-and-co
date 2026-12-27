@@ -3,13 +3,14 @@ import asyncio
 import time
 import copy
 from phone_voice import SpeechWindow, respond
+from phone_play import Broadcast, route
 from foley import decode
 
 from studio import Call, WINDOW
 from foley import FRAME, RATE
 
 PROMPT = 'Felix here! Press one to record three knocks, or two to borrow mine. Press pound to speak. Zero erases your take.'
-GUIDE = 'I am listening. Say line thirteen for a mystery, or improvise a submarine rescue. Press pound to stop listening.'
+GUIDE = 'I am listening. Say play the last broadcast, or press four to start it. Five and six choose. Seven rewinds. Say improvise for a new scene. Pound ends voice mode.'
 KEYS = 'Press one. Knock three times or rustle paper for rain. You have three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Star stops. Zero erases.'
 
 
@@ -112,6 +113,12 @@ class RehearsalStream:
         if msg['event'] == 'dtmf' and msg['dtmf']['digit'] == '#':
             self.chat = bool(self.listener) and not self.chat
             return self.call.say(GUIDE if self.chat else KEYS)
+        if self.chat and msg['event']=='dtmf':
+            digit = msg['dtmf']['digit']
+            if digit=='4':
+                return route(self.call,'play the last broadcast')
+            if isinstance(self.call.custom,Broadcast) and digit in ('5','6','7'):
+                return route(self.call,{'5':'first one','6':'second one','7':'rewind'}[digit])
         return self.call.handle(msg)
 
     async def run(self, incoming, send):

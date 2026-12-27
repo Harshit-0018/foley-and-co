@@ -1,10 +1,12 @@
 {
-  "compass": ["The compass needle points straight down.", "The compass turns toward the sound."],
-  "key": ["A tiny key hangs from my collar.", "The key turns in an invisible lock."],
-  "letter": ["A sealed letter has our names on it.", "The seal cracks. A map slides out."],
-  "clock": ["My pocket clock has no hands.", "The clock starts counting backwards."],
-  "umbrella": ["An open umbrella floats above our heads.", "The umbrella catches a falling star."],
-  "bell": ["A silver bell waits in a velvet box.", "The bell rings without a clapper."],
-  "lantern": ["Our last lantern is nearly out.", "The lantern throws a second shadow."],
-  "violin": ["A violin lies in a case of ice.", "The strings snap the ice in half."]
+  "compass": ["The compass needle points straight down.", "The compass turns toward the sound.", "The needle swings round to point at you. We were looking for the wrong navigator."],
+  "key": ["A tiny key hangs from my collar.", "The key turns in an invisible lock.", "The lock clicks. Inside is a second key, still warm from somebody’s hand."],
+  "letter": ["A sealed letter has our names on it.", "The seal cracks. A map slides out.", "Under the stamp is a return address. It is the room we are standing in."],
+  "clock": ["My pocket clock has no hands.", "The clock starts counting backwards.", "For one second every clock stops. Someone in the dark whispers, do that again."],
+  "umbrella": ["An open umbrella floats above our heads.", "The umbrella catches a falling star.", "I fold the umbrella. A handful of stars rolls across the floor."],
+  "bell": ["A silver bell waits in a velvet box.", "The bell rings without a clapper.", "Someone answers the bell from inside my coat pocket."],
+  "lantern": ["Our last lantern is nearly out.", "The lantern throws a second shadow.", "I blow the lantern out. The other shadow stays behind to hold the door."],
+  "violin": ["A violin lies in a case of ice.", "The strings snap the ice in half.", "A tiny bow slides out from under the ice. It is just the right size for a mouse."],
+  "mirror": ["The mirror shows a room behind us.", "A hand wipes the glass from the other side.", "I wave at the mirror. My reflection puts a finger to its lips."],
+  "map": ["The map has a hole where we stand.", "A route draws itself in wet ink.", "At the end of the ink trail, a little red dot starts to wave."]
 }

@@ -250,7 +250,7 @@ class Call:
             prop = radio.prop_for(note)
             opening = row['opening']
             if prop:
-                setup, change = radio.PROPS[prop]
+                setup, change = radio.PROPS[prop][:2]
                 opening += ' ' + setup
                 beat += ' ' + change
             recent = [line for _, line in self.pitches]
@@ -266,7 +266,7 @@ class Call:
             if line:
                 ending = (opening, beat, line)
             else:
-                ending = StudioScene((opening, beat, radio.fallback(row, recent, self.rhythm == 'held')))
+                ending = StudioScene((opening, beat, radio.fallback(row, recent, self.rhythm == 'held', prop)))
         elif self.writer:
             try:
                 if full:

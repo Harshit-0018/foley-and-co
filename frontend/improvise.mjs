@@ -54,6 +54,7 @@ export function plan(idea,mode,rhythm,dark,gentle,history=[]){
  const recent=history.slice(-5)
  const start=dark&&!gentle?1:0
  const ordered=endings.slice(start).concat(endings.slice(0,start))
+ if(prop)ordered.unshift(props[prop][2])
  const payoff=ordered.find(x=>!recent.some(y=>similar(x,y)))||ordered[0]
  return {opening,cue,actor,prop,lead:row.matched?lead:'',matched:row.matched,idea:idea.slice(0,140),tone:gentle?'gentle':dark?'suspenseful':'playful',
    anchors:[...new Set([...(row.matched?[...tokens(terms),actor]:[]),...tokens(idea).filter(x=>x.length>3&&!['inside','with','about','from','that','into','make','scene','this','where'].includes(x))])],
@@ -81,7 +82,11 @@ export function finish(scene,raw,engine,previous=''){
  const offScript=scene.broadcast&&(!line||!content.includes('pip')||!line.startsWith(scene.lead)||line.length+scene.payoff.length>246||tokens(line.slice(scene.lead.length)).length<3||
    /\s[.!]|\b(?:his|he|himself|tangible|object|detail|sentence|surprise|presence|earlier|unexpected|narrative|story|character|mood|write|setting|unfolds|radio operator)\b/i.test(line)||
    /[?]|\b(?:poison(?:ed|ous)?|dead|dies|kill|blood(?:y)?|death|murder|gun|corpse|screams?|monster|terror|horror|haunted|threat|violence|knife|scary|fear|suicide)\b/i.test(line))
- const bad=offScript||!line||repeats||contradiction||line.length>175||tokens(line).length>21||
+ const invalidCoda=scene.afterword&&(!line||!line.startsWith(scene.lead+' ')||tokens(line.slice(scene.lead.length)).length<2||
+   !/[.!]$/.test(line)||tokens(line).length<7||
+   /[?]|\b(?:he|his|himself|blood|death|dead|dies|kill|gun|knife|murder|terror|suicide|story|next sentence|prompt|reader|click|button|ending)\b/i.test(line))
+ const vague=/\s[,!.?]|\b(?:objects?|items?|something|stuff|things?|weapons?|gun|knife|blood|kill|corpse|poison|suicide|death|murder|severed|a finger|physical detail|is been|at age zero)\b|\b(?:treasures?|inside|the|an?|to|with|of|from|and|in)[.!?]$/i.test(line)
+ const bad=vague||invalidCoda||offScript||!line||repeats||contradiction||line.length>175||tokens(line).length>21||
    !content.some(x=>scene.anchors.includes(x))||
    (scene.prop&&!content.includes(scene.prop))||
    [previous,scene.opening,scene.bridge,scene.payoff,...scene.recent].some(old=>similar(line,old))||
@@ -132,7 +137,10 @@ export function writer(){
    async function run(retry=false){
      if(signal.aborted)return null
      if(useQwen){
-       const short=scene.lead&&!scene.broadcast?[
+       const short=scene.afterword?[
+         {role:'system',content:'Complete the sentence about Pip, a girl. Use a short noun phrase and a period. English only.'},
+         {role:'user',content:scene.idea}
+       ]:scene.lead&&!scene.broadcast?[
          {role:'system',content:'Write one short playful sentence with an unexpected concrete detail. English only.'},
          {role:'user',content:'Setting: '+scene.idea+'. '+scene.bridge+
            (scene.prop?' Finish with a surprising object.':'')+' What happens next? Use ten words.'}

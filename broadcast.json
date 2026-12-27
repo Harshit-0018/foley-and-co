@@ -1,0 +1,120 @@
+{
+  "acts": {
+    "start": [
+      "Pip, the last radio operator on the island, has a parcel addressed to a sound.",
+      "The parcel ticks against the desk.",
+      "Pip unfolds a map of the harbor. Home is a blank space.",
+      [
+        "Light the lamp",
+        "Ring the bell"
+      ],
+      "parcel",
+      "Inside the parcel Pip finds"
+    ],
+    "lamp": [
+      "You light the lamp. A paper boat slips out of the parcel.",
+      "Each pulse of light draws a window on the water.",
+      "Pip recognizes the crooked window of her old kitchen.",
+      [
+        "Board the boat",
+        "Stay ashore"
+      ],
+      "lamp",
+      "In the light of the lamp Pip spots"
+    ],
+    "bell": [
+      "You ring the bell. The parcel opens like a little brass mouth.",
+      "Across the bay, a second bell answers.",
+      "Pip knows that uneven chime. Her brother made it with a teaspoon.",
+      [
+        "Call him back",
+        "Listen quietly"
+      ],
+      "bell",
+      "Beside the bell Pip finds"
+    ],
+    "sail": [
+      "Pip steps into the paper boat, still holding the lamp.",
+      "The paper unfolds into a kitchen floor.",
+      "Two mugs are waiting. For the first time in years, the tea is still warm.",
+      [],
+      "boat",
+      "At the bottom of the boat Pip finds"
+    ],
+    "shore": [
+      "Pip plants the lamp in the sand and lets the boat go.",
+      "A hundred small windows flicker on across the bay.",
+      "By breakfast the beach has a street name. Pip paints it on the parcel.",
+      [],
+      "lamp",
+      "Beneath the lamp Pip discovers"
+    ],
+    "call": [
+      "Pip calls her brother on the radio. The bell stops.",
+      "A spoon clinks against a cup at the other end.",
+      "He asks if she still takes two sugars. Pip misses the button twice before she can say yes.",
+      [],
+      "radio",
+      "Next to the radio Pip notices"
+    ],
+    "listen": [
+      "Pip rests her cheek against the silent bell.",
+      "Her brother taps out their old bedtime signal from inside the brass.",
+      "Pip taps goodnight. Tonight the island leaves its radio on.",
+      [],
+      "bell",
+      "Inside the bell Pip discovers"
+    ]
+  },
+  "soft": {
+    "start": "Pip keeps the radio on for anyone who feels lonely. A little parcel arrives.",
+    "lamp": "By the warm glow of the lamp, Pip unpacks a tiny paper boat.",
+    "bell": "Pip gives the bell a soft nudge. The parcel opens like a flower.",
+    "sail": "The paper boat rocks gently as Pip climbs aboard with the lamp.",
+    "shore": "Pip sets the lamp on the sand. The boat sails away in its glow.",
+    "call": "Pip takes a breath and calls her brother. The bell goes quiet.",
+    "listen": "Pip hugs the bell and waits. She has all night."
+  },
+  "held": {
+    "sail": "The third knock comes late. Behind the kitchen door, her father has been waiting to finish their duet.",
+    "shore": "In the gap before your last knock, a child calls out. Pip swings the lamp around and guides a second boat home.",
+    "call": "He waits for that late third knock. Only Pip knows the signal. Welcome home, little sister.",
+    "listen": "Two knocks. A long wait. The third comes from the other side of the studio door. Her brother is home."
+  },
+  "signals": {
+    "regular": "Pip taps three dots onto the map.",
+    "held": "Pip waits through the long gap. On the third knock she smiles.",
+    "unclear": "Pip cups one ear to catch that sound.",
+    "silence": "Pip counts a quiet second.",
+    "effect": "Pip marks the sound on her map."
+  },
+  "routes": {
+    "start": [
+      "lamp",
+      "bell"
+    ],
+    "lamp": [
+      "sail",
+      "shore"
+    ],
+    "bell": [
+      "call",
+      "listen"
+    ]
+  },
+  "why": {
+    "start": "Pip is trying to find the sound of home. The lamp can show us a place. The bell might reach someone.",
+    "lamp": "You chose the lamp. Now Pip can see home. Would you step into the boat or let the light guide others?",
+    "bell": "You rang the bell and her brother answered. Pip wants to speak, but she’s afraid he won’t recognize her voice.",
+    "sail": "You boarded the boat. Pip was looking for a house. Two warm cups told her somebody was waiting.",
+    "shore": "You stayed ashore. Pip has made a home for everyone who can see her lamp.",
+    "call": "You called him back. After all those years, he still remembers how she takes her tea.",
+    "listen": "You chose to listen. That little rhythm is the private language Pip shares with her brother."
+  },
+  "tomorrow": {
+    "sail": "Pip sets a third cup on the table. This one is for the person who knocked.",
+    "shore": "Pip pins a sign above the lamp. Leave a light on for the next boat.",
+    "call": "Pip takes the sugar bowl to the studio. Every morning now, two spoons clink across the water.",
+    "listen": "Pip puts a microphone outside. By dusk the entire island knows how to say goodnight."
+  }
+}

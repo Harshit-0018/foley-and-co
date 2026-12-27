@@ -4,6 +4,8 @@ import base64
 import re
 from collections import deque
 from studio import LINE13
+from phone_play import redirect, route, story_choices
+from speech import Listener, recognize_choice
 from radio import prop_for
 from foley import RATE, FRAME
 
@@ -51,9 +53,20 @@ def respond(call, listener, audio):
         text = listener.transcribe(base64.b64encode(pcm).decode()).lower().strip()[:160]
     except (ValueError, OSError, RuntimeError):
         text = ''
+    # Short telephone phrases can sound alike after mu-law compression.
+    # Never grant destructive actions or consent from a constrained guess.
+    if isinstance(listener, Listener) and 0 < len(text.split()) <= 5:
+        choices = story_choices(call)
+        if text not in choices and not re.search(
+                r'\b(?:not|never|no|stop|cut|record|erase|forget|clear|add|make|use|improvise|take|change|help|replay|line|switch|turn|wait|actually|instead|do|please|felix)\b', text):
+            try:
+                text = recognize_choice(listener.model,pcm,choices) or text
+            except (ValueError, RuntimeError, OSError):
+                pass
     if not text:
         return call.say('I missed that. Try again, a little closer.')
     text = text.rstrip(' .!?')
+    text = re.sub(r'\bmake the found of (?=rain|thunder|wind|footsteps|fire)', 'make the sound of ', text)
     if text.startswith('felix '):
         text = text[6:]
     # Only route explicit, non-destructive directions before open-ended rewrites.
@@ -62,6 +75,10 @@ def respond(call, listener, audio):
     # Only repair explicit scene requests and non-destructive retake controls.
     cue = re.sub(r'^(?:in|and|im) provi(?:de|se|ze|des) (?=(?:a |the )?\w)', 'improvise ', cue)
     cue = re.sub(r'^((?:improvise|take us to|set it in) (?:a |the )?midnight )drain$', r'\g<1>train', cue)
+    cue = redirect(cue)
+    result = route(call, cue)
+    if result is not None:
+        return result
     fork = re.fullmatch(r'(?:play |start )?line (?:13|thirteen)(?: (answer|trace))?', cue)
     if fork:
         return call.line13(fork[1])
@@ -112,7 +129,7 @@ def respond(call, listener, audio):
     if text in ('replay','play it again','another ending','undo','stop','cut','help'):
         return call.direct({'play it again':'replay','another ending':'ending',
                             'cut':'stop'}.get(text,text))
-    pitch = re.fullmatch(r'(?:improvise|set it in|make (?:this|it) a scene|take us to)(?: (.+))?', cue)
+    pitch = re.fullmatch(r'(?:imagine|put us in|move us to|what if we were in|improvise|set it in|make (?:this|it) a scene|take us to)(?: (.+))?', cue)
     short_scene = re.fullmatch(r'(?:a |the )?(?:submarine(?: rescue)?|midnight train|forest secret|bakery on a glacier)', cue)
     if pitch or short_scene:
         if not call.cue:
@@ -126,7 +143,10 @@ def respond(call, listener, audio):
         choices = directions(text)
         if choices[0] not in ('erase','unknown','stock'):
             return call.direct(choices[0],choices[1:])
-    if text in ('add ambience','record ambience','record accent','add accent') and call.cue:
+    if text in ('clear ambience','clear accent','clear reply','clear atmosphere') and call.cue:
+        target = 'bed' if text.endswith(('ambience','atmosphere')) else 'accent'
+        return call.handle(dict(event='layer',streamSid=call.sid,target=target,remove=True))
+    if text in ('add ambience','record ambience','record accent','add accent','record atmosphere','record reply') and call.cue:
         return call.handle(dict(event='layer',streamSid=call.sid,
-                                target='bed' if 'ambience' in text else 'accent'))
+                                target='bed' if text.endswith(('ambience','atmosphere')) else 'accent'))
     return call.converse(text)
