@@ -72,3 +72,19 @@ test('cut during retry drops late text and releases the worker',async()=>{
    assert.equal(requests,2)
  }finally{globalThis.Worker=saved}
 })
+
+test('gentle boat and door accept concrete details but reject definitions, echoes and questions',()=>{
+ const start=stage(chapter('start',null,'regular',true,'dry'))
+ const lamp=chapter('lamp',start,'regular',true,'dry')
+ const shore=chapter('shore',stage(lamp),'regular',true,'dry')
+ for(const [scene,hint,good,bad,ending] of [
+   [lamp,'a small woodland animal','A fox.','A stuffed animal is an object that has been made of soft materials, typically plush or felt, and can be used as a toy','carrying a fox.'],
+   [shore,'a precious stone','A diamond.','A shiny material? What is it?','set with a diamond.']
+ ]){
+   assert.equal(detailRequest(scene).messages.at(-1).content,'Name '+hint+'.')
+   for(const text of [bad,hint+'.'])assert.equal(finish(scene,text,'Qwen2.5').engine,'Story desk')
+   const result=finish(scene,good,'Qwen2.5')
+   assert.equal(result.engine,'Qwen2.5 + cue')
+   assert.ok(result.payoff.endsWith(ending))
+ }
+})

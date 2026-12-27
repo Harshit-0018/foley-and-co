@@ -2,9 +2,9 @@
 // Each row holds the action, two tone prompts and an alternate sentence cue.
 const props={
  start:['a clue sketched on','a treasure map symbol','a childhood drawing','a folded map stamped with a golden','treasure map'],
- lamp:['a paper boat carrying','a small wooden toy','a stuffed animal','a paper boat carrying a tiny','childhood keepsake'],
+ lamp:['a paper boat carrying','a small wooden toy','a small woodland animal','a paper boat carrying a tiny','childhood keepsake'],
  sail:['a mug painted with','a colorful sea creature','a friendly bird','a mug painted with a blue','seaside kitchen'],
- shore:['a tiny door set with','a shiny material','a shiny material','a tiny door made of polished','fairy beach house'],
+ shore:['a tiny door set with','a colorful gemstone','a precious stone','a tiny door made of polished','fairy beach house'],
  bell:['a spoon shaped like','a musical instrument','a small musical instrument','a spoon shaped like a miniature','musical instrument'],
  call:['a sugar cube shaped like','a small animal','a woodland animal','a sugar cube shaped like a small','garden animal'],
  listen:['a little brass bird holding','a flower','a spring flower','a little brass bird holding a silver','lucky charm']
