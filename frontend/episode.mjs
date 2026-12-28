@@ -10,7 +10,7 @@ export function credit(text){
  return text.replace(/[^a-zA-Z0-9 '-]/g,'').trim().slice(0,32)||'our guest artist'
 }
 export function script(scene,artist,clips,pronunciation=""){
- const title=titles[scene.actor]||'The Hidden Signal'
+ const title=scene.title||titles[scene.actor]||'The Hidden Signal'
  const who=credit(artist)
  const spoken=credit(pronunciation.trim()||who)
  const lines=['Foley and Company presents, '+title+'.','I am Felix. Keep your ears open. Every sound has a part to play.',

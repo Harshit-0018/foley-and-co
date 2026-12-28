@@ -1,3 +1,5 @@
+import {parts,seat,suggest,restoreSeat} from './seat.mjs'
+import {cover,editionFile} from './pressing.mjs'
 import {reading,takeNote} from './takeNotes.mjs'
 import {decide,chapter,stage,recall,motivation,revision,resumeScene,afterword} from './broadcast.mjs'
 import script from '../line13.json'
@@ -34,7 +36,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  const story=callStory(scenes.length)
  const valid=n=>n===id&&!closed
- const show=patch=>{if(!closed)update({broadcast:lastScene?.broadcast,gentle:showbook.gentle,fork,edition,master,artist:story.artist,bed:!!sounds.bed,accent:!!sounds.accent,hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
+ const show=patch=>{if(!closed)update({seat:lastScene?.seat,ending:lastScene?.end,suggestion:take?.role||"steps",texture:parts.find(p=>p[0]===(take?.role||"steps"))[1],broadcast:lastScene?.broadcast,gentle:showbook.gentle,fork,edition,master,artist:story.artist,bed:!!sounds.bed,accent:!!sounds.accent,hasScene:!!lastScene,canRestore:savedScenes.length>1,mode,index,dark,voice,muted,take:take?.rhythm,note:notes[mode]||(take&&feedback(scenes[index].genre,take)),choices:story.options(index),...patch})}
  let sounds={},master=null,renderer=null,edition=0
  function cancelRender(){
    if(renderer){
@@ -45,7 +47,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  function unpublish(){
    cancelRender()
-   if(master)URL.revokeObjectURL(master.url)
+   if(master){URL.revokeObjectURL(master.url);URL.revokeObjectURL(master.cover)}
    master=null
    edition++
  }
@@ -56,7 +58,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    idle(roles[slot]+' cleared.')
  }
  function preview(slot){
-   const clip=slot==='lead'?take?.natural:sounds[slot]
+   const clip=slot==='treated'&&take?printEffect(take.natural,mode):slot==='lead'?take?.natural:sounds[slot]
    if(!clip)return
    const n=cut()
    const node=ctx.createBufferSource()
@@ -66,7 +68,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    node.onended=()=>{if(valid(n)){source=null;idle('Ready for your next sound.')}}
    source=node
    node.start()
-   show({status:'Solo',line:roles[slot],notice:'',listening:false})
+   show({status:'Solo',line:slot==='treated'?(mode==='dry'?'Original sound · choose an effect to compare':'After effect'):roles[slot],notice:'',listening:false})
  }
  async function studioSignal(signal){
    const res=await fetch('mystery.mp3?v=10',{signal})
@@ -93,12 +95,13 @@ export function createCall(ctx,scenes,index,update,hangup){
    try{
      const lead=take?.natural||await studioSignal(request.signal)
      if(!current())return
-     const w=renderer=new Worker('episode-worker.js?v=2')
+     const w=renderer=new Worker('episode-worker.js?v=3')
      w.onmessage=({data})=>{
        if(!current()||w!==renderer)return
        if(data.progress)return show({rendering:data.progress})
        if(data.error)return fail(data.error)
-       master={...data,url:URL.createObjectURL(data.blob)}
+       const art=cover(data,lead)
+       master={...data,art,cover:URL.createObjectURL(new Blob([art],{type:'image/svg+xml'})),url:URL.createObjectURL(data.blob)}
        cancelRender()
        idle(data.title+' is ready. Listen below or save the WAV.')
      }
@@ -310,6 +313,7 @@ export function createCall(ctx,scenes,index,update,hangup){
            idle(roles[slot]+' saved. Play it solo or hear it in the episode.')
            return
          }
+         next.role=suggest(next.natural)
          next.beat=beatNote(next,take)
          showbook.reset()
          forgetScenes()
@@ -514,6 +518,18 @@ export function createCall(ctx,scenes,index,update,hangup){
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
    if(/^(?:start |play )?(?:the )?last broadcast$/i.test(q))return improvise('', 'start')
+   const restore=restoreSeat(q)
+   const ending=lastScene?.seat&&/^(?:go home|home|stay|stay on air)$/i.test(q)
+   if(restore||ending||/^(?:the last seat|soundcast)$/i.test(q)){
+     const scene=restore||seat(ending?lastScene.seat:take?.role||'steps',ending?(/home/i.test(q)?'home':'stay'):'')
+     clearFork();unpublish()
+     if(!ending)mode=({rain:'rain',wire:'sparks',steps:'footsteps'})[scene.seat]||'dry'
+     savedScenes.push({scene,mode})
+     if(savedScenes.length>5)savedScenes.shift()
+     lastScene=scene
+     if(ending)return say(scene.payoff,null,'reveal')
+     return performScene(scene)
+   }
    const note=takeNote(savedScenes,q)
    if(note&&lastScene===savedScenes.at(-1)?.scene)return say(note)
    const bookmark=q.match(/^resume (?:at )?(lamp|bell)$/i)
@@ -578,6 +594,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      lastScene=saved.scene
      return performScene(lastScene)
    }
+   if(lastScene?.seat&&/^(?:another take|improvise again)$/i.test(q))return command('seat '+lastScene.seat)
    if(lastScene&&/^(?:another take|improvise again)$/i.test(q))return improvise(lastScene.idea)
    if(lastScene&&/^(?:recap|what happened|what just happened|what did we make)[?.!]?$/i.test(q)){
      return say([lastScene.opening,lastScene.bridge,lastScene.payoff].join(' '))
@@ -678,6 +695,7 @@ export function createCall(ctx,scenes,index,update,hangup){
  }
  return {
    ring,command,keypad,mute,record,render,clearLayer,preview,
+   saveEdition(){if(master&&lastScene)editionFile(master,lastScene,master.art)},
    resetMix(){if(loading)idle('Ready.');unpublish();show({rendering:''})},
    pauseForPlayer(){cut();show({status:'Playback',listening:false})},
    setQwen(enabled){

@@ -4,6 +4,17 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+## Cast a sound in The Last Seat
+
+Felix has spent eleven years behind a microphone. His sister Nell is holding the last train for him. Will he come home tonight?
+
+1. Open **Call Felix → Use buttons only**. Record a noise with **Record knocks**, or borrow the studio signal.
+2. Check the suggested role. **Change the sound’s role** lets you cast the same take as a ticket punch, bell, rain, engine, footsteps or a sparking wire. The suggestion uses the duration, gaps and zero crossings of 10 ms frames. You decide what actually made the sound.
+3. Choose **Play The Last Seat** or pick a role to start. Decide between **Go home** and **Stay on air**. Replay for the whole cut. With a recording, use **Before** and **After effect** to audition the current treatment. Original sound leaves the clip unchanged.
+4. Open **Produce a radio episode**, give the artist a credit and render. Save the WAV, the waveform sleeve, or a portable HTML edition with audio, art, credits and the script. The edition includes your sound. Keep it private unless everyone recorded agrees to share it.
+
+Type a story code like `seat wire home` in another browser call to recreate that branch with a fresh take or studio knocks. Codes contain no audio, name or account identifier. They do not recover a past recording. The Last Seat uses an authored script so both phone and browser can replay the same choices. For Qwen improvisation, use **Improvise a scene**.
+
 ## Direct The Last Broadcast
 
 [Open the studio](https://harshit-0018.github.io/foley-and-co/) and click **Direct the story**. No microphone or model installation is required. Pip, an island radio operator, receives a parcel addressed to a sound. Two choices lead to four destinations. A late third knock gives each destination a different ending.

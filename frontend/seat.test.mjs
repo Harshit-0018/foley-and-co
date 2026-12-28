@@ -1,0 +1,25 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {suggest,seat,restoreSeat,parts} from './seat.mjs'
+import {cover} from './pressing.mjs'
+import {script} from './episode.mjs'
+test('telephone-rate texture suggestions include silence and repeated impacts',()=>{
+ const tone=(hz,ms)=>Float32Array.from({length:8*ms},(_,i)=>.5*Math.sin(i*hz*Math.PI/4000))
+ const tap=tone(120,80)
+ const clips=[tap,tone(800,500),tone(2000,600),tone(130,600),[...tap,...new Float32Array(1200),...tap],tone(2000,220)]
+ assert.deepEqual(clips.map(suggest),parts.map(r=>r[0]))
+ assert.equal(suggest(new Float32Array(800)),null)
+})
+test('bookmarks restore just the chosen fiction and preserve the final credit',()=>{
+ for(const [key] of parts)for(const end of ['home','stay']){
+   const scene=seat(key,end)
+   assert.deepEqual(restoreSeat('seat '+key+' '+end),scene)
+   const edition=script(scene,'Nia',{})
+   assert.ok(edition.lines.includes(scene.payoff))
+   assert.match(edition.title,new RegExp(key))
+   assert.ok(edition.lines.join(' ').includes('Sound design by Nia'))
+ }
+ assert.ok(!restoreSeat('seat wire erase'))
+ assert.ok(!restoreSeat('seat unknown home'))
+ assert.doesNotMatch(cover({title:'<script>',who:'<img>'},[.2,.3]),/<script>|<img>|NaN/)
+})

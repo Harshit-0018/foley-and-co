@@ -207,6 +207,12 @@ class Call:
         if query in ('who are you','what is your name','tell me about yourself'):
             line = 'I am Felix, your radio director. You bring the sounds, I bring the trouble.'
             generated = False
+        elif query in ('who is nell','why do you collect sounds','why the train'):
+            line = 'Nell is my sister. She drives the night train. I kept the station open so she could always find my voice.'
+            generated = False
+        elif query in ('i am nervous','i am scared','i am worried','i feel nervous'):
+            line = 'We can go slowly. Nothing goes on air. Want to borrow my knocks?'
+            generated = False
         elif query.startswith(('what scene','which scene','what is the scene','what are we making','what is our scene')):
             line = f'We are staging {PLAYS[d.genre].title}. The genre is {d.genre}.'
             generated = False

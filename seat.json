@@ -1,0 +1,14 @@
+{
+ "opening":"Last train out. My sister Nell has saved me a seat every night for eleven years. Tonight she left a message on this tape.",
+ "ask":"Nell says, Felix, are you coming home or keeping the station on air? Say home or stay.",
+ "home":"I put down the microphone. The seat beside Nell is still warm. For once, someone else can announce the morning.",
+ "stay":"I turn up the transmitter. A second microphone clicks on. Nell says, Move over, little brother. We can do the night shift together.",
+ "roles":[
+ ["ticket","short tap","a ticket punch","She punched two tickets. One still has my name."],
+ ["bell","bright ring","a platform bell","Two rings. Our childhood code for wait for me."],
+ ["rain","rough wash","rain on the roof","The roof leaks. Nell has kept my old yellow coat dry."],
+ ["engine","low hum","a waiting engine","The driver holds the train. I know that laugh. Nell is driving."],
+ ["steps","separate beats","footsteps in the tunnel","I know that uneven stride. Nell is wearing my boots."],
+ ["wire","high flicker","a sparking wire","The wire goes quiet. Her voice comes through my headphones."]
+ ]
+}

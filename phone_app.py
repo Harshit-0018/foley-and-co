@@ -43,8 +43,8 @@ class Pilot:
         return True
 
 
-def load_sessions():
-    from rehearsal_stream import PROMPT, GUIDE, KEYS
+def load_sessions(*, voice_first=False):
+    from rehearsal_stream import PROMPT, GUIDE, KEYS, INTRO
     from radio import BANK, consequence
     from local_ai import Writer
     from speech import Listener
@@ -52,7 +52,7 @@ def load_sessions():
     writer,listener,voice=Writer(),Listener(),Narrator()
     # Only precompute published dialogue. No transcript, generated ending or caller
     # recording ever enters this table. Startup finishes before the webhook opens.
-    fixed=[PROMPT, GUIDE, KEYS, *LINE13.values()]
+    fixed=[PROMPT, GUIDE, KEYS, INTRO, *LINE13.values()]
     for row in BANK:
         fixed.extend([row['opening'], row['steady'], consequence(row,'held','dry')])
     ready={line:voice(line) for line in fixed}
@@ -60,7 +60,7 @@ def load_sessions():
         return ready[line] if line in ready else voice(line)
     retry=voice('I lost that line. Press three to replay or zero to erase.')
     def session():
-        adapter=RehearsalStream(Call(voice=narrate,writer=writer),listener)
+        adapter=RehearsalStream(Call(voice=narrate,writer=writer),listener,voice_first=voice_first)
         adapter.retry_audio=retry
         return adapter
     return session
@@ -78,3 +78,10 @@ def create_app():
         raise RuntimeError('Missing credential or test slot already consumed')
     return build_gateway(pilot.origin,token,load_sessions(),allowed_calls=1,
                          seconds=90,pilot=pilot)
+
+
+def rehearsal_app(sessions=None):
+    """In-process multi-call fixture only. No live credentials, public listener or dialing."""
+    factory = sessions or load_sessions(voice_first=True)
+    return build_gateway('https://radio.invalid', 'invented-local-fixture',
+                         factory, allowed_calls=4, seconds=90)

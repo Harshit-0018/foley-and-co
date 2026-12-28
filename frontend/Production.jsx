@@ -43,6 +43,12 @@ export default function Production({session,view,enabled}){
        <p>Spoken credit · {credit(phonetic.trim()||by||artist)}. The first render fetches Flite (21.5 MB). Audio and credits are mixed on this device.</p>
        {rendering?<div role="status">{rendering} <button onClick={()=>call().command('Cut')}>Cancel render</button></div>:
          master?<div className="master">
+           <img src={master.cover} alt="Episode sleeve" style={{width:'100%',maxWidth:240}}/>
+           <button onClick={()=>{
+             const link=document.createElement('a')
+             link.download='sleeve.svg';link.href=master.cover;link.click()
+           }}>Save sleeve</button>
+           <button onClick={()=>call().saveEdition()}>Save offline edition</button>
            <strong>{master.title}</strong><small>{Math.round(master.duration)} seconds · {master.who}</small>
            <audio aria-label="Episode player" controls ref={player} src={master.url} onPlay={()=>call()?.pauseForPlayer()}/>
            <a download={master.filename} href={master.url}>Download WAV ↓</a>

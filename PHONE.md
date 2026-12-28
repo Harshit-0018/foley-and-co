@@ -2,6 +2,12 @@
 
 **Status — disabled.** This code prepares one inbound test. It has never dialed a number, connected to the public Twilio service or verified a credit balance. Keep it disconnected while spending must stay at zero. Getting credits alone is insufficient to rule out a charge for a number, hosting, caller airtime or other services.
 
+## Soundcasting on the local line
+
+Use **#** to enable voice in the regular rehearsal. Ask Felix to “cast my sound”. Say “cast rain” or “cast bell” to confirm a role. For The Last Seat, say “go home” or “stay on air”. If recognition misses, **7** outside The Last Broadcast starts the suggested role and **5** or **6** chooses the ending. **3** replays and **0** erases. The spoken code recreates the branch in the browser. Audio is never transferred by the code.
+
+Run `python -m unittest test_soundcast` for the local fixtures. The separate `rehearsal_app()` factory uses a reserved invalid hostname and a public dummy signing key exclusively for in-process tests. Never expose it on a network. It starts in listening mode and admits four sessions per instance. The tests overlap three simulated WebSockets, return for a fourth session and check rejection after the allowance is spent. They use fixture narration. They do not establish capacity for simultaneous model inference. The external pilot stays disabled by default with its original one-call gate.
+
 ## Verify the phone path locally
 
 Run these checks with Python 3.12, the pilot dependencies and the OpenSSL CLI. The second command also needs the local models described below and FFmpeg with Flite.
@@ -23,7 +29,7 @@ In the ready state, a short recognition pass checks eight explicit “improvise 
 
 The first scene after loading starts in constrained mode to account for cold startup. The free draft checks its time budget between tokens at 1.25 seconds. Prompt processing can still take longer. When the free pass takes at least 1.1 seconds, subsequent scenes go directly to constrained generation until one such pass takes less than 800 ms. When a constrained detail takes under 2.05 seconds and passes validation, the writer tries an open continuation using the same scene and cue. It checks a shared 2.45 second budget between tokens. The existing detail survives a timeout, an incomplete sentence or a rejected rewrite. At 2.05 seconds and above the writer skips the rewrite. Below 800 ms it also switches back to free drafting for the next scene. The writer keeps a single mode flag across turns. The shared writer still declines simultaneous access.
 
-A rejected draft has one opportunity for a short model-generated repair if the first pass took at most 2.5 seconds. A grammar constrains the color and noun to words that fit the scene and excludes recent words. The result passes the same scene checks. The optional afterword uses a related vocabulary and the shared score. If the model is unavailable, slow or returns unusable text, the authored alternatives stay available.
+If an open attempt finishes early and fails validation, the writer can try another seed under the same deadline. A rejected draft has one opportunity for a short model-generated repair if the first pass took at most 2.5 seconds. A grammar constrains the color and noun to words that fit the scene and excludes recent words. The result passes the same scene checks. The optional afterword uses a related vocabulary and the shared score. If the model is unavailable, slow or returns unusable text, the authored alternatives stay available.
 
 For the separate browser rehearsal, run `python serve_demo.py` and then `python keypad_check.py` with Playwright and Chromium installed. The test supplies a synthetic microphone and mocked browser speech controls at two viewport widths. The browser keypad never connects to the pilot.
 

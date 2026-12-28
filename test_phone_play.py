@@ -209,6 +209,7 @@ class WriterChecks(unittest.TestCase):
         from local_ai import Writer
         from radio import setting
         w=Writer.__new__(Writer)
+        w.retry_open = False  # Exercise the single-attempt path in isolation.
         w.lock=threading.Lock()
         w.model=Mock()
         w.grammar=Mock(return_value='fixture')
@@ -228,6 +229,7 @@ class WriterChecks(unittest.TestCase):
         from local_ai import Writer
         from radio import setting
         w = Writer.__new__(Writer)
+        w.retry_open = False  # Exercise the single-attempt path in isolation.
         w.lock = threading.Lock()
         w.model = Mock()
         w.model.create_completion.return_value = {'choices': [{'text': ' unfinished'}]}
@@ -245,6 +247,7 @@ class WriterChecks(unittest.TestCase):
         from local_ai import Writer
         from radio import setting
         w = Writer.__new__(Writer)
+        w.retry_open = False  # Exercise the single-attempt path in isolation.
         w.lock = threading.Lock()
         w.model = Mock()
         w.image = Mock(return_value='silver whale')
@@ -259,6 +262,23 @@ class WriterChecks(unittest.TestCase):
                 self.assertEqual(line, 'The submarine discovers a '+noun+'.')
         self.assertEqual(w.model.create_completion.call_count, 4)
         self.assertFalse(w.lock.locked())
+
+    def test_fast_retry_changes_seed_and_validates_second_draft(self):
+        import threading
+        from unittest.mock import patch
+        from local_ai import Writer
+        from radio import setting
+        w = Writer.__new__(Writer)
+        w.lock = threading.Lock()
+        w.model = Mock()
+        w._compact = False
+        w.model.create_completion.side_effect = [
+            {'choices':[{'text':' tiny'}]}, {'choices':[{'text':' floating violin.'}]}]
+        with patch('local_ai.time.monotonic', side_effect=[1,1.3,1.6]):
+            self.assertEqual(w.payoff('submarine',setting('submarine'),'Three taps.',[]),
+                             'The submarine discovers a floating violin.')
+        first,second=w.model.create_completion.call_args_list
+        self.assertNotEqual(first.kwargs['seed'],second.kwargs['seed'])
 
     def test_slow_response_is_not_retried(self):
         import threading

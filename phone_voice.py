@@ -4,6 +4,7 @@ import base64
 import re
 from collections import deque
 from studio import LINE13
+from soundcast import ROLES, SCORE, seat_turn
 from phone_play import redirect, route, story_choices
 from speech import Listener, recognize_choice
 from radio import prop_for
@@ -59,9 +60,12 @@ class SpeechWindow:
 def respond(call, listener, audio):
     pcm = audioop.ratecv(audio,2,1,RATE,16000,None)[0]
     text = ''
+    quick = SCENE_REQUESTS + ('cast my sound','play the last seat') + tuple('cast '+role for role in ROLES)
+    if isinstance(call.custom, tuple) and call.custom[0] == SCORE['opening']:
+        quick += ('home','stay','go home','stay on air')
     if isinstance(listener, Listener) and call.state == 'ready':
         try:
-            text = recognize_choice(listener.model, pcm, SCENE_REQUESTS)
+            text = recognize_choice(listener.model, pcm, quick)
         except (ValueError, OSError, RuntimeError):
             pass
     try:
@@ -70,7 +74,7 @@ def respond(call, listener, audio):
         text = ''
     # Short telephone phrases can sound alike after mu-law compression.
     # Never grant destructive actions or consent from a constrained guess.
-    if isinstance(listener, Listener) and text not in SCENE_REQUESTS and 0 < len(text.split()) <= 5:
+    if isinstance(listener, Listener) and text not in quick and 0 < len(text.split()) <= 5:
         choices = story_choices(call)
         if text not in choices and not re.search(
                 r'\b(?:not|never|no|stop|cut|record|erase|forget|clear|add|make|use|improvise|take|change|help|replay|line|switch|turn|wait|actually|instead|do|please|felix)\b', text):
@@ -91,6 +95,9 @@ def respond(call, listener, audio):
     cue = re.sub(r'^(?:in|and|im) provi(?:de|se|ze|des) (?=(?:a |the )?\w)', 'improvise ', cue)
     cue = re.sub(r'^((?:improvise|take us to|set it in) (?:a |the )?midnight )drain$', r'\g<1>train', cue)
     cue = redirect(cue)
+    seat = seat_turn(call, cue)
+    if seat is not None:
+        return seat
     result = route(call, cue)
     if result is not None:
         return result

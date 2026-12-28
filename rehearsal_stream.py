@@ -3,27 +3,29 @@ import asyncio
 import time
 import copy
 from phone_voice import SpeechWindow, respond
+from soundcast import seat_turn, suggest, SCORE as SEAT
 from phone_play import Broadcast, route
 from foley import decode, packets
 
 from studio import Call, WINDOW
 from foley import FRAME, RATE
 
+INTRO = 'Felix here, your radio director. I am listening. Say cast my sound or press seven for studio knocks. Press one to record. Zero erases.'
 PROMPT = 'Felix here! Press one to record three knocks, or two to borrow mine. Press pound to speak. Zero erases your take.'
-GUIDE = 'I am listening. Say play the last broadcast, or press four to start it. Five and six choose. Seven rewinds. Say improvise for a new scene. Pound ends voice mode.'
+GUIDE = 'I am listening. Say cast my sound, play the last broadcast, or press four to start it. Five and six choose. Seven rewinds. Say improvise for a new scene. Pound ends voice mode.'
 KEYS = 'Press one. Knock three times or rustle paper for rain. You have three seconds. Delay the last knock to change the ending. Two plays mine. Five turns them into a gavel. Star stops. Zero erases.'
 
 
 class RehearsalStream:
     """Consume an ordered input stream and emit media, mark and clear individually."""
-    def __init__(self, call=None, listener=None):
+    def __init__(self, call=None, listener=None, *, voice_first=False):
         self.listener = listener
-        self.chat = False
+        self.chat = bool(voice_first and listener)
         self.window = SpeechWindow()
         self.job = None
         self.call = call or Call()
         self.call.rhythm_endings = True
-        self.call.welcome = PROMPT if listener else KEYS
+        self.call.welcome = INTRO if self.chat else PROMPT if listener else KEYS
         self.playback = None
         self.sequence = 0
         # Local counters only. Never retain caller identities, audio or transcripts.
@@ -156,6 +158,13 @@ class RehearsalStream:
             return self.call.say(GUIDE if self.chat else KEYS)
         if self.chat and msg['event']=='dtmf':
             digit = msg['dtmf']['digit']
+            if not isinstance(self.call.custom,Broadcast):
+                if digit=='7':
+                    key = suggest(self.call.cue) or 'steps'
+                    return seat_turn(self.call,'cast '+key)
+                if (digit in ('5','6') and isinstance(self.call.custom,tuple)
+                        and self.call.custom[0]==SEAT['opening']):
+                    return seat_turn(self.call,'home' if digit=='5' else 'stay')
             if digit=='4':
                 return route(self.call,'play the last broadcast')
             if isinstance(self.call.custom,Broadcast) and digit in ('5','6','7'):

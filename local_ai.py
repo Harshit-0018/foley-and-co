@@ -106,6 +106,8 @@ def image_grammar(topic, avoid):
 
 
 class Writer:
+    retry_open = True
+
     def __init__(self, path=PATH):
         check(path)
         from llama_cpp import Llama
@@ -135,7 +137,7 @@ class Writer:
                        'cup':{'pencil','rim','cup','tap'}}
             practical = bool(tip and words & {'how','use','make','create','imitate','simulate','suggest'})
             messages = [{'role':'system','content':(
-                'You are Felix, the playful director of a radio theatre. '
+                'You are Felix, a playful radio director who collects lost sounds. Your sister Nell drives the night train. Answer the caller first. When they are worried, reassure them. Refer to one concrete detail from the current take. '
                 'Your job is making sound effects for radio. Use household objects for sounds. '
                 'When asked how, suggest a physical action the artist can try. '
                 'Talk directly to your sound artist in English. Answer their question '
@@ -174,7 +176,7 @@ class Writer:
             self.lock.release()
 
     def payoff(self, note, row, beat, recent):
-        """One open draft and one constrained detail at most. No raw audio enters the prompt."""
+        """At most two open drafts and one constrained detail within the same turn. No raw audio enters the prompt."""
         from radio import acceptable, prop_for
         if not self.lock.acquire(blocking=False):
             return None
@@ -201,8 +203,8 @@ class Writer:
             # Under sustained contention, secure a constrained detail first.
             # Only timings survive across turns, never caller content.
             compact = getattr(self, '_compact', False)
-            def draft(limit, tokens):
-                result = self.model.create_completion(prompt + ' a', seed=seed,
+            def draft(limit, tokens, retry=False):
+                result = self.model.create_completion(prompt + ' a', seed=(seed+int(retry)*9973) % 2**32,
                     # Reserve time for constrained decoding under CPU contention.
                     stopping_criteria=lambda ids, scores: time.monotonic()-began >= limit,
                     temperature=.82, repeat_penalty=1.14, max_tokens=tokens, stop=['\n','<|im_end|>'])
@@ -218,6 +220,9 @@ class Writer:
             if not compact:
                 line = draft(1.25, 16)
                 elapsed = time.monotonic()-began
+                if not line and elapsed < .68 and self.retry_open:
+                    line = draft(1.25, 12, True)
+                    elapsed = time.monotonic()-began
                 self._compact = elapsed >= 1.1
                 if line:
                     return line
@@ -242,7 +247,10 @@ class Writer:
             if compact and detail_time < 2.05:
                 # Keep the validated detail if the open continuation runs out of time.
                 try:
-                    return draft(2.45, 12) or repair
+                    line = draft(2.45, 12)
+                    if not line and self.retry_open and time.monotonic()-began < 1.65:
+                        line = draft(2.45, 12, True)
+                    return line or repair
                 except (RuntimeError, ValueError, OSError):
                     return repair
             return repair
