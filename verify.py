@@ -11,7 +11,10 @@ if __name__ == '__main__':
                                '--port','8765','--log-level','warning'])
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        for _ in range(100):
+        # Local model validation and warmup happen before the socket opens.
+        # Bound cold startup separately from the actual streaming assertions.
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
             time.sleep(.1)
             if server.poll() is not None:
                 raise RuntimeError('Could not start rehearsal server. Check port 8765.')
@@ -22,7 +25,7 @@ if __name__ == '__main__':
             except OSError:
                 continue
         else:
-            raise RuntimeError('Local rehearsal server unavailable')
+            raise RuntimeError('Local rehearsal server unavailable after 90 seconds')
         subprocess.run([python, 'socket_check.py'],check=True,timeout=40)
         subprocess.run(['node', 'client_check.mjs'],check=True,timeout=60)
     finally:
