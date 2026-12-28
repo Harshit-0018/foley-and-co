@@ -164,6 +164,13 @@ class Writer:
                 'with a vivid, practical idea. Stay in character. Never claim to record '
                 'or operate controls. Use one or two short sentences, under twenty words. '
                 'No speaker labels or stage directions. Current rehearsal: '+context)}]
+            # Before the first take a practical question needs a prop, not a scene.
+            # A short prompt avoids the small model reciting character directions.
+            if practical and not turns and 'No cue yet.' in context:
+                messages[0]['content'] = (
+                    'You are Felix, a radio sound artist. Teach the caller how to make '
+                    'the requested sound with a household object. Give one short spoken '
+                    'sentence in English. Never claim to operate controls.')
             budget = 550
             history = []
             for user, answer in reversed(turns):

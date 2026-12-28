@@ -75,3 +75,12 @@ class DirectionQuality(unittest.TestCase):
         d=Dialogue()
         self.assertEqual(d.reply(w,'How can I make the sound of rain?',''),(RETRY,False))
         self.assertFalse(d.turns)
+
+    def test_first_prop_question_avoids_character_direction_and_filters_echo(self):
+        good = 'Tilt a box of rice slowly to make rain.'
+        w = self.writer('Teach the caller how to make rain with a box.', good)
+        self.assertEqual(w.chat('No cue yet.', (), 'How can I make rain?'), good)
+        self.assertEqual(w.model.create_chat_completion.call_count, 2)
+        prompt = w.model.create_chat_completion.call_args.kwargs['messages'][0]['content']
+        self.assertNotIn('When they are worried', prompt)
+        self.assertIn('Felix', prompt)
