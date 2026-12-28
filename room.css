@@ -216,3 +216,9 @@ dialog.phone{box-sizing:border-box;max-height:94dvh;width:min(94vw,456px);border
 .phone .act .pick:hover{background:white}
 .phone .act footer button{font-size:13px;padding:8px 5px;margin:0;background:transparent;border:none;color:#c8eade;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:720px){.marquee{gap:14px;display:grid;grid-template-columns:66px 1fr;padding:16px}.marquee svg{width:100%}.marquee button{grid-column:1/-1;width:100%}.marquee p{font-size:14px}.marquee small{font-size:10px;letter-spacing:1px}}
+.phone .casting{margin:0 0 14px;padding:14px;border:1px solid #74988b;border-radius:14px;background:#153d36;text-align:left}
+.casting small{font:700 11px/1.4 monospace;letter-spacing:1.4px;color:#fbd89e}
+.casting p{font-size:14px;margin:7px 0;line-height:1.45}
+.phone .casting .pick{background:#ffdfac;color:#163931;font-weight:700}
+.casting summary{cursor:pointer;color:#ace8ce;margin:8px 0;font-size:14px}
+.casting button{max-width:100%;margin:3px}
