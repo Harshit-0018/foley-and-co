@@ -7,6 +7,7 @@ from urllib.parse import parse_qs
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from inbound_slots import Slots, RenderBudget
 from rehearsal_stream import RehearsalStream
 
 
@@ -34,15 +35,24 @@ class InboundClock:
         return gap
 
 
-def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilot=None):
-    """One process, finite test allowance. No outbound API or account operations."""
+def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilot=None, line=None):
+    """One worker. Repeat admission is separate from finite test allowances. No outbound API or account operations."""
     from twilio.request_validator import RequestValidator
     if not re.fullmatch(r'https://[A-Za-z0-9.-]+',origin) or not token:
         raise ValueError('A fixed HTTPS origin and validation token are required')
     if not 1 <= seconds <= 180 or not 0 <= allowed_calls <= 10:
         raise ValueError('Invalid rehearsal limits')
+    if line is not None and (pilot is not None or allowed_calls):
+        raise ValueError('Cannot mix pilot and repeat admission')
+    slots = Slots(line) if line is not None else None
+    identity = line if line is not None else pilot
     validator = RequestValidator(token)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    if slots is not None:
+        budget = RenderBudget(slots.capacity)
+        # Process-local controls only. No management route on the gateway.
+        app.state.drain = slots.drain
+        app.state.drained = lambda: slots.idle() and not budget.running
     tickets = {}
     admitted = set()
     socket_url = 'wss://' + origin[8:] + '/media'
@@ -71,14 +81,18 @@ def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilo
             raise HTTPException(403)
         root = Element('Response')
         call = fields.get('CallSid')
-        if (not call or allowed_calls<=0 or call in admitted
-                or (pilot and not pilot.reserve(fields))):
-            SubElement(root,'Reject')
-        else:
+        nonce = None
+        if slots is not None:
+            nonce = slots.reserve(fields)
+        elif (call and allowed_calls > 0 and call not in admitted
+              and (pilot is None or pilot.reserve(fields))):
             admitted.add(call)
             allowed_calls -= 1
             nonce = secrets.token_urlsafe(24)
             tickets[call] = (nonce,asyncio.get_running_loop().time()+30)
+        if nonce is None:
+            SubElement(root,'Reject')
+        else:
             stream = SubElement(SubElement(root,'Connect'),'Stream',url=socket_url)
             SubElement(stream,'Parameter',name='ticket',value=nonce)
             SubElement(root,'Hangup')
@@ -92,7 +106,10 @@ def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilo
             return await ws.close(code=1008)
         await ws.accept()
 
+        claimed = None
+
         async def incoming():
+            nonlocal claimed
             clock = InboundClock()
             started = False
             connected = False
@@ -122,23 +139,27 @@ def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilo
                         raise ValueError
                     data = msg['start']
                     sid = data['callSid']
-                    if pilot and (not connected or data.get('accountSid')!=pilot.account
+                    if identity and (not connected or data.get('accountSid')!=identity.account
                                   or msg.get('streamSid')!=data['streamSid']
                                   or data.get('tracks')!=['inbound']
                                   or not re.fullmatch(r'MZ[0-9a-fA-F]{32}',data['streamSid'])):
                         raise ValueError
-                    nonce, expiry = tickets.get(sid,('',0))
                     ticket = data.get('customParameters',{}).get('ticket','')
-                    if (not nonce or asyncio.get_running_loop().time()>expiry
-                            or not secrets.compare_digest(nonce,ticket)):
-                        raise ValueError
-                    del tickets[sid]
+                    if slots is not None:
+                        slots.claim(sid, ticket)
+                        claimed = sid
+                    else:
+                        nonce, expiry = tickets.get(sid,('',0))
+                        if (not nonce or asyncio.get_running_loop().time()>expiry
+                                or not secrets.compare_digest(nonce,ticket)):
+                            raise ValueError
+                        del tickets[sid]
                     started = True
                 elif event in ('connected','start'):
                     raise ValueError
                 if event=='dtmf' and msg['dtmf'].get('track') not in (None,'inbound_track','inbound'):
                     raise ValueError
-                if pilot and event=='media':
+                if identity and event=='media':
                     gap = clock.advance(msg['media'])
                     # Keep the caller's timing intact. Never classify a long dropout as a pause.
                     if gap and (adapter.call.state=='recording' or adapter.chat):
@@ -147,8 +168,8 @@ def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilo
                         msg['_missing_samples'] = gap
                     else:
                         msg.pop('_missing_samples',None)
-                if pilot and event=='stop' and 'stop' in msg:
-                    if msg['stop']['callSid']!=sid or msg['stop']['accountSid']!=pilot.account:
+                if identity and event=='stop' and (slots is not None or 'stop' in msg):
+                    if msg['stop']['callSid']!=sid or msg['stop']['accountSid']!=identity.account:
                         raise ValueError('Unexpected stop identity')
                 yield msg
                 if event == 'stop':
@@ -159,10 +180,15 @@ def build_gateway(origin, token, sessions, *, allowed_calls=0, seconds=120, pilo
                 adapter = sessions()
                 if not isinstance(adapter,RehearsalStream):
                     raise ValueError
+                if slots is not None:
+                    adapter.run_native = budget.run
                 await adapter.run(incoming(),ws.send_json)
             await ws.close()
         except WebSocketDisconnect:
             pass
         except (ValueError,TypeError,KeyError,TimeoutError,AttributeError,OverflowError,RecursionError):
             await ws.close(code=1008)
+        finally:
+            if claimed is not None:
+                slots.release(claimed)
     return app

@@ -5,6 +5,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from fastapi import FastAPI
 from phone_gateway import build_gateway
+from inbound_slots import InboundLine
 from rehearsal_stream import RehearsalStream
 from studio import Call, LINE13
 
@@ -78,6 +79,20 @@ def create_app():
         raise RuntimeError('Missing credential or test slot already consumed')
     return build_gateway(pilot.origin,token,load_sessions(),allowed_calls=1,
                          seconds=90,pilot=pilot)
+
+
+def create_inbound_app():
+    """Separate opt-in factory. Neither the pilot nor fixtures select this mode."""
+    env = os.environ
+    if env.get('FOLEY_PHONE_MODE') != 'repeat-inbound':
+        return FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    origin = env['FOLEY_PUBLIC_ORIGIN']
+    token = env['TWILIO_AUTH_TOKEN']
+    line = InboundLine(env['TWILIO_ACCOUNT_SID'], env['FOLEY_PHONE_NUMBER'])
+    if (not re.fullmatch(r'https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+', origin)
+            or not token.strip() or token == 'invented-local-fixture'):
+        raise ValueError('Expected HTTPS origin and private validation token')
+    return build_gateway(origin, token, load_sessions(), line=line, seconds=180)
 
 
 def rehearsal_app(sessions=None):

@@ -19,6 +19,7 @@ KEYS = 'Press one. Knock three times or rustle paper for rain. You have three se
 class RehearsalStream:
     """Consume an ordered input stream and emit media, mark and clear individually."""
     def __init__(self, call=None, listener=None, *, voice_first=False):
+        self.run_native = asyncio.to_thread
         self.listener = listener
         self.chat = bool(voice_first and listener)
         self.window = SpeechWindow()
@@ -68,7 +69,7 @@ class RehearsalStream:
             if not loop.is_closed():
                 loop.call_soon_threadsafe(publish, pcm)
         draft.on_opening = announce
-        job = asyncio.create_task(asyncio.to_thread(respond,draft,self.listener,audio))
+        job = asyncio.create_task(self.run_native(respond,draft,self.listener,audio))
         try:
             done, _ = await asyncio.wait((job,ready),return_when=asyncio.FIRST_COMPLETED)
             if job in done:
@@ -109,7 +110,7 @@ class RehearsalStream:
                 else:
                     method, arg = render
                     action = draft.say if method == 'say' else draft.perform
-                    events = await asyncio.to_thread(action, arg)
+                    events = await self.run_native(action, arg)
         except (ValueError, RuntimeError, OSError, TimeoutError, TypeError, IndexError, KeyError) as error:
             if self.playback:
                 await self.cancel()

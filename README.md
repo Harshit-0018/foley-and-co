@@ -4,6 +4,8 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+**Phone testing stays offline.** The [repeat inbound service](PHONE.md#repeat-inbound-calls) supports three concurrent reservations and redial after hangup. Both phone factories default to disabled. The public browser demo does not place calls.
+
 ## Cast a sound in The Last Seat
 
 Felix has spent eleven years behind a microphone. His sister Nell is holding the last train for him. Will he come home tonight?

@@ -12,6 +12,7 @@ import httpx
 import uvicorn
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosedOK
+from inbound_slots import InboundLine
 from phone_app import Pilot
 from phone_gateway import build_gateway
 from pilot_check import account, fields, origin, sid, signed, token, connect as send_start
@@ -31,7 +32,7 @@ class Fixture:
         self.frames.append(json.dumps(msg))
 
 
-async def check(tls=False,real=False):
+async def check(tls=False,real=False,repeat=False):
     with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
@@ -53,7 +54,10 @@ async def check(tls=False,real=False):
             link = build() if real else RehearsalStream(Call(lambda _:b'\x01\x10'*320))
             sessions.append(link)
             return link
-        app=build_gateway(origin,token,session,allowed_calls=1,pilot=policy)
+        if repeat:
+            app=build_gateway(origin,token,session,line=InboundLine(account,fields['To']),seconds=180)
+        else:
+            app=build_gateway(origin,token,session,allowed_calls=1,pilot=policy)
         server=uvicorn.Server(uvicorn.Config(app,log_level='error',access_log=False,ws_max_size=8192,**config))
         runner=asyncio.create_task(server.serve(sockets=[sock]))
         try:
@@ -149,4 +153,4 @@ async def check(tls=False,real=False):
 
 
 if __name__=='__main__':
-    asyncio.run(check('--tls' in sys.argv or '--models' in sys.argv,'--models' in sys.argv))
+    asyncio.run(check('--tls' in sys.argv or '--models' in sys.argv,'--models' in sys.argv,'--repeat' in sys.argv))

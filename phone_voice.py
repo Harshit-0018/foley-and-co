@@ -98,6 +98,8 @@ def respond(call, listener, audio):
     text = re.sub(r'\bmake the found of (?=rain|thunder|wind|footsteps|fire)', 'make the sound of ', text)
     if text.startswith('felix '):
         text = text[6:]
+    if text in ("don't record me", "do not record me", "no recording", "i don't want to record"):
+        return call.say('Press two to borrow studio knocks without making a sound.')
     # Only route explicit, non-destructive directions before open-ended rewrites.
     cue = re.sub(r'^(?:wait|hold on|actually)[, ]+', '', text)
     # At 8 kHz the recognizer can split “improvise” and confuse train / drain.

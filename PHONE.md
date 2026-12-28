@@ -1,6 +1,31 @@
-# Inbound phone pilot
+# Inbound phone service
 
-**Status — disabled.** This code prepares one inbound test. It has never dialed a number, connected to the public Twilio service or verified a credit balance. Keep it disconnected while spending must stay at zero. Getting credits alone is insufficient to rule out a charge for a number, hosting, caller airtime or other services.
+**Status — disabled.** The one-call pilot and repeat-call service have separate factories. It has never dialed a number, connected to the public Twilio service or verified a credit balance. Keep it disconnected while spending must stay at zero. Getting credits alone is insufficient to rule out a charge for a number, hosting, caller airtime or other services.
+
+## Repeat inbound calls
+
+The default configuration exposes no phone routes. Leave `FOLEY_PHONE_MODE` unset for local work. These checks use synthetic callers and local connections only.
+
+```sh
+python -m unittest -v test_inbound_slots
+python inbound_load_check.py
+python phone_preflight.py --tls
+python phone_preflight.py --models --tls
+```
+
+The load check requires a Unix host. It measures process peak memory and timer lag during two rounds of three concurrent ASGI streams with synthetic narration. Each stream records its own knock pattern and replays its own mix. The model preflight separately exercises the pilot and repeat gateway over loopback HTTPS and WSS with real local models. These checks cannot measure handset delay, carrier billing or simultaneous model quality.
+
+| Factory | Gate | Capacity | Stream deadline |
+| --- | --- | --- | --- |
+| `create_app` | `one-inbound-test`, specific caller, persistent marker | One attempt | 90 s |
+| `create_inbound_app` | `repeat-inbound`, signed inbound request to configured account and number | Three pending or active calls combined | 180 s |
+| `rehearsal_app` | In-process fixtures only, never expose | Four per instance | 90 s |
+
+The repeat factory requires the configured HTTPS origin, account SID, destination number and private auth token listed below. It accepts callers without a caller allowlist. Only enable it after verifying funding, consent, proxy configuration and spending controls. The service initiates no outbound calls. Its deadline cannot cap carrier charges.
+
+**Single worker.** The factory loads the speech, narration and writing models before serving. Keep the signed POST and socket upgrade on the same event loop. Every reservation expires after 30 seconds without a successful start. Expired entries are reclaimed on admission, claim or drain checks. The stream must present the original call SID and one-use ticket. A short in-memory history suppresses duplicate webhook admissions for up to five minutes or 4,096 entries. Reconnecting with a new call SID needs no reset.
+
+**Shutdown and recovery.** Before stopping a worker, call `app.state.drain()` on its event loop and wait for `app.state.drained()` to become true. These controls have no HTTP route. Already issued tickets remain valid until expiry. Allow active calls to finish. Native work can outlive cancellation and stays counted until completion. Three concurrent jobs are permitted. An overloaded turn uses the existing retry recording. A forced restart loses active calls, tickets and retry history. Restart the same build, wait for model loading and use a fresh call. Verify this sequence on the intended host before accepting real callers.
 
 ## Soundcasting on the local line
 
@@ -95,7 +120,7 @@ Keep values outside the repository and supply them privately through the environ
 
 | Variable | Meaning |
 | --- | --- |
-| FOLEY_PHONE_MODE | Leave unset. Only `one-inbound-test` enables the factory. |
+| FOLEY_PHONE_MODE | Leave unset. Only `one-inbound-test` enables the pilot factory. |
 | FOLEY_PUBLIC_ORIGIN | Fixed HTTPS hostname without a path, slash or port |
 | TWILIO_ACCOUNT_SID | Expected account identifier |
 | TWILIO_AUTH_TOKEN | Primary validation token, kept private |

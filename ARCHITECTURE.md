@@ -288,6 +288,8 @@ sequenceDiagram
 
 The [pilot](PHONE.md) binds admission to a configured account, calling number and destination. It reserves a slot with an empty file and issues a short-lived in-memory ticket. The file must be on persistent storage. The pilot needs one process because a second worker would not know the ticket. Neither the marker nor the timeout guarantees a billing limit.
 
+The separate [repeat inbound factory](PHONE.md#repeat-inbound-calls) uses [inbound_slots.py](inbound_slots.py) to track pending handshakes, active calls and recent webhook IDs in one process. A socket releases only the slot it successfully claimed. Hangup clears session state even if a native job is still finishing on an isolated draft. Each stream owns its speech window, conversation and playback. The shared speech model creates a new recognizer per utterance. Narration is serialized and a busy writer can fall back to authored lines.
+
 ## What remains after a session
 
 | Data | Lifetime |
