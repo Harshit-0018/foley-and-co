@@ -223,7 +223,7 @@ class WriterChecks(unittest.TestCase):
         self.assertIsNone(w.payoff('submarine',row,'Three taps.',[]))
         self.assertEqual(w.model.create_completion.call_count,4)
 
-    def test_busy_writer_recovers_after_a_fast_detail(self):
+    def test_slow_turn_does_not_suppress_next_draft(self):
         import threading
         from unittest.mock import patch
         from local_ai import Writer
@@ -235,13 +235,13 @@ class WriterChecks(unittest.TestCase):
         w.model.create_completion.return_value = {'choices': [{'text': ' unfinished'}]}
         w.image = Mock(return_value='silver whale')
         with patch('local_ai.time.monotonic', side_effect=[1, 2.3, 3, 5.2, 6, 6.4, 7, 7.5]):
-            for count in (1, 1, 2, 3):
+            for count in (1, 2, 3, 4):
                 line = w.payoff('submarine', setting('submarine'), 'Three taps.', [])
                 self.assertEqual(line, 'The submarine discovers a silver whale.')
                 self.assertEqual(w.model.create_completion.call_count, count)
         self.assertEqual(w.image.call_count, 4)
 
-    def test_compact_draft_only_replaces_valid_detail_when_complete(self):
+    def test_incomplete_rejected_and_busy_drafts_use_validated_detail(self):
         import threading
         from unittest.mock import patch
         from local_ai import Writer
@@ -251,7 +251,6 @@ class WriterChecks(unittest.TestCase):
         w.lock = threading.Lock()
         w.model = Mock()
         w.image = Mock(return_value='silver whale')
-        w._compact = True
         w.model.create_completion.side_effect = [
             {'choices': [{'text': ' tiny floating lighthouse.'}]},
             {'choices': [{'text': ' tiny floating'}]},
@@ -271,7 +270,6 @@ class WriterChecks(unittest.TestCase):
         w = Writer.__new__(Writer)
         w.lock = threading.Lock()
         w.model = Mock()
-        w._compact = False
         w.model.create_completion.side_effect = [
             {'choices':[{'text':' tiny'}]}, {'choices':[{'text':' floating violin.'}]}]
         with patch('local_ai.time.monotonic', side_effect=[1,1.3,1.6]):
@@ -279,6 +277,27 @@ class WriterChecks(unittest.TestCase):
                              'The submarine discovers a floating violin.')
         first,second=w.model.create_completion.call_args_list
         self.assertNotEqual(first.kwargs['seed'],second.kwargs['seed'])
+
+    def test_open_retries_are_bounded_and_share_one_deadline(self):
+        import threading
+        from unittest.mock import patch
+        from local_ai import Writer
+        from radio import setting
+        w = Writer.__new__(Writer)
+        w.lock = threading.Lock()
+        w.model = Mock()
+        w.model.create_completion.return_value = {'choices':[{'text':' unfinished'}]}
+        w.image = Mock(return_value='silver whale')
+        with patch('local_ai.time.monotonic', side_effect=[1, 1.2, 1.5, 1.7]):
+            self.assertEqual(w.payoff('submarine', setting('submarine'), 'Three taps.', []),
+                             'The submarine discovers a silver whale.')
+        calls = w.model.create_completion.call_args_list
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(len({c.kwargs['seed'] for c in calls}), 3)
+        with patch('local_ai.time.monotonic', return_value=3.41):
+            for c in calls:
+                self.assertTrue(c.kwargs['stopping_criteria']([], []))
+        w.image.assert_called_once()
 
     def test_slow_response_is_not_retried(self):
         import threading
@@ -292,7 +311,7 @@ class WriterChecks(unittest.TestCase):
         with patch('local_ai.time.monotonic',side_effect=[1,4]):
             self.assertIsNone(w.payoff('forest',setting('forest'),'Three taps.',[]))
         stop = w.model.create_completion.call_args.kwargs['stopping_criteria']
-        with patch('local_ai.time.monotonic', side_effect=[2, 2.25]):
+        with patch('local_ai.time.monotonic', side_effect=[3.39, 3.41]):
             self.assertFalse(stop([], []))
             self.assertTrue(stop([], []))
         w.model.create_completion.assert_called_once()

@@ -23,3 +23,8 @@ test('bookmarks restore just the chosen fiction and preserve the final credit',(
  assert.ok(!restoreSeat('seat unknown home'))
  assert.doesNotMatch(cover({title:'<script>',who:'<img>'},[.2,.3]),/<script>|<img>|NaN/)
 })
+test('spoken casting accepts only explicit roles and step synonyms',()=>{
+ for(const [role] of parts)assert.deepEqual(restoreSeat('cast '+role),seat(role))
+ for(const q of ['cast step','cast footsteps','CAST STEPS'])assert.deepEqual(restoreSeat(q),seat('steps'))
+ for(const q of ['do not cast steps','cast cast','cast steps home','cast nothing'])assert.ok(!restoreSeat(q))
+})

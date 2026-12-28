@@ -106,17 +106,20 @@ def image_grammar(topic, avoid):
 
 
 class Writer:
+    examples = ('With the brush, the painter finds a tiny glass slipper.\n'
+                'With the pencil, the poet reveals a floating wooden palace.\n'
+                'With the drum, the drummer follows a dancing polar bear.\n')
     retry_open = True
 
     def __init__(self, path=PATH):
         check(path)
         from llama_cpp import Llama
         self.grammar = image_grammar
-        # Budget the cold prompt conservatively until we observe decode speed.
-        self._compact = True
         self.lock = threading.Lock()
-        self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=2, n_threads_batch=2,
+        self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=2, n_threads_batch=2, use_mmap=False,
                            n_gpu_layers=0, verbose=False, chat_format='chatml')
+        # Prime only the public prefix before accepting callers.
+        self.model.eval(self.model.tokenize(self.examples.encode()))
 
     def chat(self, context, turns, question):
         """Generate a spoken reply in character, isolated from other sessions."""
@@ -183,7 +186,7 @@ class Writer:
         try:
             began = time.monotonic()
             actor = row['actor']
-            verbs = ('discovers', 'brings back', 'finds a message inside', 'hides', 'invites', 'uncovers')
+            verbs = ('discovers', 'brings back', 'sketches', 'hides', 'follows', 'uncovers')
             verbs = verbs[len(recent):] + verbs[:len(recent)]
             prop = prop_for(note)
             subject = f'With the {prop}, the {actor}' if prop else f'The {actor}'
@@ -194,20 +197,14 @@ class Writer:
                 prefix for prefix in starts if not any(x.startswith(prefix) for x in recent[-5:]))
             premise = re.sub('[^a-zA-Z ,.-]', '', note[:120])
             # Demonstrate a radio reveal without restricting the decoder vocabulary.
-            examples = ('With the brush, the painter finds a tiny glass slipper.\n'
-                        'With the pencil, the poet reveals a floating wooden palace.\n'
-                        'With the drum, the drummer invites a dancing polar bear.\n')
-            prompt = examples + lead.rstrip()
+            prompt = self.examples + lead.rstrip()
             seed = int.from_bytes(hashlib.sha256(
                 f'{premise}|{beat}|{len(recent)}'.encode()).digest()[:4], 'little')
-            # Under sustained contention, secure a constrained detail first.
-            # Only timings survive across turns, never caller content.
-            compact = getattr(self, '_compact', False)
-            def draft(limit, tokens, retry=False):
-                result = self.model.create_completion(prompt + ' a', seed=(seed+int(retry)*9973) % 2**32,
+            def draft(attempt):
+                result = self.model.create_completion(prompt + ' a', seed=(seed+attempt*9973) % 2**32,
                     # Reserve time for constrained decoding under CPU contention.
-                    stopping_criteria=lambda ids, scores: time.monotonic()-began >= limit,
-                    temperature=.82, repeat_penalty=1.14, max_tokens=tokens, stop=['\n','<|im_end|>'])
+                    stopping_criteria=lambda ids, scores: time.monotonic()-began >= 2.4,
+                    temperature=.82, repeat_penalty=1.14, max_tokens=12, stop=['\n','<|im_end|>'])
                 raw = result['choices'][0]['text']
                 line = None
                 if isinstance(raw,str) and re.search(r'[.!?]',raw):
@@ -217,42 +214,28 @@ class Writer:
                 if line and len(line.split()) >= len(lead.split())+3 and acceptable(line,row,recent):
                     if not ('pause' in beat.lower() and re.search('quick succession|without a pause|evenly spaced',line.lower())):
                         return line
-            if not compact:
-                line = draft(1.25, 16)
-                elapsed = time.monotonic()-began
-                if not line and elapsed < .68 and self.retry_open:
-                    line = draft(1.25, 12, True)
+            # Each turn has its own deadline. A slow turn cannot suppress later drafts.
+            try:
+                for attempt in range(3 if self.retry_open else 1):
+                    line = draft(attempt)
                     elapsed = time.monotonic()-began
-                self._compact = elapsed >= 1.1
-                if line:
-                    return line
-                # Leave room for narration. A slow model should not queue another attempt.
-                if elapsed > 2.5:
-                    return None
-            topic = 'visitor' if lead.endswith('invites ') else actor
-            # Use a sketch when the object cannot literally hold a message.
-            frame = lead.replace('finds a message inside ', 'finds a sketch of ')
+                    if line:
+                        return line
+                    if elapsed >= 1.45:
+                        break
+            except (RuntimeError, ValueError, OSError):
+                elapsed = time.monotonic()-began
+            if elapsed > 2.5:
+                return None
+            topic = 'visitor' if lead.endswith('follows ') else actor
+            frame = lead
             avoid = set(re.findall('[a-z]+', (frame+' '.join(recent[-5:])).lower()))
-            context = f'<|im_start|>user\n{premise}. {beat}<|im_end|>\n'
-            noun = self.image(context, frame, topic, avoid)
-            # Hysteresis keeps a busy CPU from bouncing between modes.
-            if compact:
-                detail_time = time.monotonic()-began
-                self._compact = detail_time >= .8
+            noun = self.image(self.examples, frame, topic, avoid)
             if not noun:
                 return None
             repair = story_line(frame+'a '+noun+'.')
             if not acceptable(repair,row,recent):
                 return None
-            if compact and detail_time < 2.05:
-                # Keep the validated detail if the open continuation runs out of time.
-                try:
-                    line = draft(2.45, 12)
-                    if not line and self.retry_open and time.monotonic()-began < 1.65:
-                        line = draft(2.45, 12, True)
-                    return line or repair
-                except (RuntimeError, ValueError, OSError):
-                    return repair
             return repair
         finally:
             self.lock.release()
@@ -262,7 +245,7 @@ class Writer:
         if not set(IMAGES[topic].split()).difference(avoid) or not set(COLORS).difference(avoid):
             return None
         options = self.grammar(topic, avoid)
-        prompt = prefix+'<|im_start|>assistant\n'+frame+'a'
+        prompt = prefix + ('' if prefix == self.examples else '<|im_start|>assistant\n') + frame+'a'
         seed = int.from_bytes(hashlib.sha256(prompt.encode()).digest()[:4],'little')
         raw = self.model.create_completion(prompt, seed=seed, grammar=options, temperature=.88,
             max_tokens=12, stop=['\n','<|im_end|>'])['choices'][0]['text']

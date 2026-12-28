@@ -27,9 +27,9 @@ For a first improvisation in a known setting with a single sound, the adapter st
 
 In the ready state, a short recognition pass checks eight explicit “improvise a …” requests. Only a complete match with sufficiently confident words can take this path. Other speech goes through open transcription. The endpoint detector waits for 21 quiet frames (420 ms) before recognition. Measure that wait separately from server processing, transport and handset playback.
 
-The first scene after loading starts in constrained mode to account for cold startup. The free draft checks its time budget between tokens at 1.25 seconds. Prompt processing can still take longer. When the free pass takes at least 1.1 seconds, subsequent scenes go directly to constrained generation until one such pass takes less than 800 ms. When a constrained detail takes under 2.05 seconds and passes validation, the writer tries an open continuation using the same scene and cue. It checks a shared 2.45 second budget between tokens. The existing detail survives a timeout, an incomplete sentence or a rejected rewrite. At 2.05 seconds and above the writer skips the rewrite. Below 800 ms it also switches back to free drafting for the next scene. The writer keeps a single mode flag across turns. The shared writer still declines simultaneous access.
+The local writer primes a shared example prompt at startup. Each scene gets an independent open draft with a 2.4 second budget checked between tokens. Prompt processing and repairs can take longer. A failed draft can use up to two more seeds if less than 1.45 seconds have elapsed before each retry. All drafts share the original deadline. The writer declines simultaneous access. Opening audio can play while the reveal is being written.
 
-If an open attempt finishes early and fails validation, the writer can try another seed under the same deadline. A rejected draft has one opportunity for a short model-generated repair if the first pass took at most 2.5 seconds. A grammar constrains the color and noun to words that fit the scene and excludes recent words. The result passes the same scene checks. The optional afterword uses a related vocabulary and the shared score. If the model is unavailable, slow or returns unusable text, the authored alternatives stay available.
+A rejected draft has one opportunity for a short model-generated repair if the first pass took at most 2.5 seconds. A grammar constrains the color and noun to words that fit the scene and excludes recent words. The result passes the same scene checks. The optional afterword uses a related vocabulary and the shared score. If the model is unavailable, slow or returns unusable text, the authored alternatives stay available.
 
 For the separate browser rehearsal, run `python serve_demo.py` and then `python keypad_check.py` with Playwright and Chromium installed. The test supplies a synthetic microphone and mocked browser speech controls at two viewport widths. The browser keypad never connects to the pilot.
 
@@ -107,3 +107,11 @@ The service admits one matching webhook by exclusive file creation. The caller c
 Real TLS termination, carrier signatures and audio timing, speech in a noisy room, handset echo, billed duration and teardown all need a supervised live test. If the callback is rejected, check the exact URL, signature forwarding and primary token privately. Never turn signature checks off. If a call drops during speech generation, check CPU contention and the idle deadline before trying another call.
 
 [Twilio Media Streams events](https://www.twilio.com/docs/voice/media-streams/websocket-messages) · [Stream TwiML](https://www.twilio.com/docs/voice/twiml/stream) · [Webhook validation](https://www.twilio.com/docs/usage/security)
+
+### Rehearse casting locally
+
+With the offline recognition model installed and FFmpeg built with Flite, run
+`python casting_voice_check.py`. Two synthetic voices exercise six roles, both
+endings and negative controls through 8 kHz mu-law audio. In The Last Seat,
+a low-confidence “go home” needs agreement between two command vocabularies.
+This check makes no calls and does not measure carrier delay.

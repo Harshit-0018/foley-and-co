@@ -60,12 +60,22 @@ class SpeechWindow:
 def respond(call, listener, audio):
     pcm = audioop.ratecv(audio,2,1,RATE,16000,None)[0]
     text = ''
-    quick = SCENE_REQUESTS + ('cast my sound','play the last seat') + tuple('cast '+role for role in ROLES)
-    if isinstance(call.custom, tuple) and call.custom[0] == SCORE['opening']:
-        quick += ('home','stay','go home','stay on air')
+    roles = tuple('cast '+role for role in ROLES)
+    active = isinstance(call.custom, tuple) and call.custom[0] == SCORE['opening']
+    directions = ('home','stay','go home','stay on air') if active else (
+        *SCENE_REQUESTS, 'cast my sound','play the last seat')
+    quick = roles + directions + ('cast step','cast footsteps')
     if isinstance(listener, Listener) and call.state == 'ready':
         try:
             text = recognize_choice(listener.model, pcm, quick)
+            # A borderline ending needs the exact same words in both vocabularies.
+            # No other action, including recording, qualifies for this recovery.
+            if not text and active and recognize_choice(
+                    listener.model, pcm, roles + directions, threshold=.60) == 'go home':
+                if recognize_choice(listener.model, pcm, quick, threshold=.60) == 'go home':
+                    text = 'go home'
+            if text in ('cast step','cast footsteps'):
+                text = 'cast steps'
         except (ValueError, OSError, RuntimeError):
             pass
     try:

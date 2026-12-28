@@ -55,7 +55,7 @@ class Listener:
         return ' '.join(words).strip()[:240]
 
 
-def recognize_choice(model, pcm, choices):
+def recognize_choice(model, pcm, choices, *, threshold=.72):
     """Second pass limited to reversible story directions, with an unknown-word path."""
     from vosk import KaldiRecognizer
     if not pcm or len(pcm) > 4*32000:
@@ -66,7 +66,7 @@ def recognize_choice(model, pcm, choices):
     result=json.loads(decoder.FinalResult())
     text=result.get('text','')
     words=result.get('result',[])
-    if text in choices and words and min(w['conf'] for w in words)>=.72:
+    if text in choices and words and min(w['conf'] for w in words)>=threshold:
         return text
     return ''
 

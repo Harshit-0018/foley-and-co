@@ -34,6 +34,8 @@ export function seat(key,end=''){
    bridge,payoff,line:bridge+' '+payoff,engine:'Radio play'}
 }
 export function restoreSeat(q){
+ const cast=/^cast (\w+)$/i.exec(q.trim())
+ if(cast)return seat(/^(step|footsteps)$/i.test(cast[1])?'steps':cast[1].toLowerCase())
  const m=/^seat (\w+)(?: (home|stay))?$/i.exec(q.trim())
  return m&&seat(m[1].toLowerCase(),m[2]?.toLowerCase())
 }

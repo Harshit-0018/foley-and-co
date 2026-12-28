@@ -519,8 +519,8 @@ export function createCall(ctx,scenes,index,update,hangup){
    show({notice:''})
    if(/^(?:start |play )?(?:the )?last broadcast$/i.test(q))return improvise('', 'start')
    const restore=restoreSeat(q)
-   const ending=lastScene?.seat&&/^(?:go home|home|stay|stay on air)$/i.test(q)
-   if(restore||ending||/^(?:the last seat|soundcast)$/i.test(q)){
+   const ending=lastScene?.seat&&/^(?:go home|go home please|home|stay|stay on air)$/i.test(q)
+   if(restore||ending||/^(?:the last seat|soundcast|cast my sound)$/i.test(q)){
      const scene=restore||seat(ending?lastScene.seat:take?.role||'steps',ending?(/home/i.test(q)?'home':'stay'):'')
      clearFork();unpublish()
      if(!ending)mode=({rain:'rain',wire:'sparks',steps:'footsteps'})[scene.seat]||'dry'
