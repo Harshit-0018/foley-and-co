@@ -2,6 +2,49 @@
 
 **Status — disabled.** The one-call pilot and repeat-call service have separate factories. It has never dialed a number, connected to the public Twilio service or verified a credit balance. Keep it disconnected while spending must stay at zero. Getting credits alone is insufficient to rule out a charge for a number, hosting, caller airtime or other services.
 
+## The Last Seat by phone
+
+The repeat factory and the default in-process rehearsal now open on the same scene. The pilot still has its original one-call lock and keypad greeting. All telephone work here is local.
+
+> Felix here, your AI director. Nell is holding my train. I process speech live.
+
+Felix waits for the playback acknowledgement before opening speech input. The caller can interrupt the next prompt as soon as they know what to do.
+
+> Press one to record three seconds of taps. Say borrow or press two for studio knocks. Zero erases.
+
+| Caller action | What happens |
+| --- | --- |
+| Press **1**, then tap | Capture starts immediately and lasts three seconds. The take becomes part of the scene automatically. A quiet take gets a retry prompt. |
+| Say **borrow** or press **2** | Use clearly identified studio knocks. No personal take is required. Pressing 2 replaces an existing take. |
+| Say **go home** or **stay on air**, or press **5** or **6** | Felix performs the chosen ending. The other choice changes it. |
+| Ask **what did you hear?** | Felix recalls the current sound role. These asides and endings are scripted. Other open questions can use the local model. |
+| Press **3** or say **replay** | Play the current scene again. |
+| Press **7** | Cast the current take again, or borrow knocks if there is no take. This shortcut is optional. |
+| Press **star** or **pound** | Star interrupts. Pound toggles speech recognition. Keypad choices remain available. |
+| Press **0** | Stop playback, erase the take and story, and turn off recognition. Pound turns recognition back on. |
+
+After eight seconds of silence following the options or an unanswered story question, Felix gives one reminder. Eight more seconds after the reminder finishes, he signs off. The gateway also has independent transport timeouts. The wider studio menu described later in this guide belongs to the original pilot and simulator.
+
+### Audio and privacy
+
+The stream may deliver frames from connection time. Before the initial acknowledgement, the gateway validates framing and the adapter discards audio. It ignores early recording keys. After the notice, live speech detection uses a temporary audio window and local recognition. **Only keypad 1 starts a take.** Speech, background noise and story choices cannot start one. Borrowing avoids creating a personal take. It does not disable live speech processing.
+
+Zero, stop and disconnect clear session audio, derived timing, dialogue, buffered speech and pending output. A cancelled native worker can finish privately with its own draft. It cannot restore erased state. This is application-level cleanup, not guaranteed memory overwriting. Application counters exclude phone numbers, audio and transcripts. The admission service temporarily keeps call identifiers to suppress retries. Test tools can print synthetic dialogue.
+
+No provider account or hosted logs were accessed. Before activation, verify carrier metadata retention, recording settings, proxy logs, crash reports and access logs separately. Do not log request bodies, audio, signature headers, tickets, transcripts or caller identities. Erasing in Foley cannot remove any independent provider records.
+
+### Reproduce the entry checks
+
+Run from the repository root with the dependencies below. The first command uses synthetic audio only. The second uses Vosk and Flite. The third adds local Piper, Qwen and a disposable TLS certificate.
+
+```sh
+python -m unittest test_seat_entry test_inbound_slots
+python seat_voice_check.py
+python phone_socket_check.py --seat
+```
+
+The encrypted loopback rehearsal measured 5.50 seconds of audio before speech enabled and 12.76 seconds for both prompts combined. Those are packet durations at 8 kHz, excluding network delay and model startup. The automated checks do not establish first-time usability. For a separate listening test, let five new callers try without coaching. Measure from the first audible greeting to a valid recording or borrowing action. Report the number who start within 15 seconds, with a target of at least four. Keep only anonymous counts and elapsed times.
+
 ## Repeat inbound calls
 
 The default configuration exposes no phone routes. Leave `FOLEY_PHONE_MODE` unset for local work. These checks use synthetic callers and local connections only.
@@ -27,11 +70,11 @@ The repeat factory requires the configured HTTPS origin, account SID, destinatio
 
 **Shutdown and recovery.** Before stopping a worker, call `app.state.drain()` on its event loop and wait for `app.state.drained()` to become true. These controls have no HTTP route. Already issued tickets remain valid until expiry. Allow active calls to finish. Native work can outlive cancellation and stays counted until completion. Three concurrent jobs are permitted. An overloaded turn uses the existing retry recording. A forced restart loses active calls, tickets and retry history. Restart the same build, wait for model loading and use a fresh call. Verify this sequence on the intended host before accepting real callers.
 
-## Soundcasting on the local line
+## Original pilot and general studio controls
 
-Use **#** to enable voice in the regular rehearsal. Ask Felix to “cast my sound”. Say “cast rain” or “cast bell” to confirm a role. For The Last Seat, say “go home” or “stay on air”. If recognition misses, **7** outside The Last Broadcast starts the suggested role and **5** or **6** chooses the ending. **3** replays and **0** erases. The spoken code recreates the branch in the browser. Audio is never transferred by the code.
+Use **#** to enable voice in the original pilot. Ask Felix to “cast my sound”. Say “cast rain” or “cast bell” to confirm a role. For The Last Seat, say “go home” or “stay on air”. If recognition misses, **7** outside The Last Broadcast starts the suggested role and **5** or **6** chooses the ending. **3** replays and **0** erases. The spoken code recreates the branch in the browser. Audio is never transferred by the code.
 
-Run `python -m unittest test_soundcast` for the local fixtures. The separate `rehearsal_app()` factory uses a reserved invalid hostname and a public dummy signing key exclusively for in-process tests. Never expose it on a network. It starts in listening mode and admits four sessions per instance. The tests overlap three simulated WebSockets, return for a fourth session and check rejection after the allowance is spent. They use fixture narration. They do not establish capacity for simultaneous model inference. The external pilot stays disabled by default with its original one-call gate.
+Run `python -m unittest test_soundcast` for the local fixtures. The separate `rehearsal_app()` factory uses a reserved invalid hostname and a public dummy signing key exclusively for in-process tests. Never expose it on a network. Its default session waits for the disclosure acknowledgement and admits four sessions per instance. The tests overlap three simulated WebSockets, return for a fourth session and check rejection after the allowance is spent. They use fixture narration. They do not establish capacity for simultaneous model inference. The external pilot stays disabled by default with its original one-call gate.
 
 ## Verify the phone path locally
 
@@ -140,6 +183,6 @@ Real TLS termination, carrier signatures and audio timing, speech in a noisy roo
 
 With the offline recognition model installed and FFmpeg built with Flite, run
 `python casting_voice_check.py`. Two synthetic voices exercise six roles, both
-endings and negative controls through 8 kHz mu-law audio. In The Last Seat,
+endings and negative controls through 8 kHz mu-law audio. In the original pilot,
 a low-confidence “go home” needs agreement between two command vocabularies.
 This check makes no calls and does not measure carrier delay.

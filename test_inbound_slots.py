@@ -18,7 +18,7 @@ from inbound_slots import InboundLine, Slots, RenderBudget
 from phone_voice import respond
 from phone_app import create_app, create_inbound_app
 from pilot_check import fields, origin, account
-from rehearsal_stream import RehearsalStream
+from seat_entry import SeatStream
 from studio import Call, FORMAT, WINDOW
 
 
@@ -68,7 +68,7 @@ class RepeatTests(TestCase):
                    FOLEY_PHONE_MODE='repeat-inbound')
 
         def factory():
-            session = RehearsalStream(Call(lambda _: bytes(320)))
+            session = SeatStream(Call(lambda _: bytes(320)), Mock())
             self.sessions.append(session)
             return session
 
@@ -95,13 +95,14 @@ class RepeatTests(TestCase):
                      mediaFormat=FORMAT, tracks=['inbound'], customParameters=dict(ticket=ticket))
         start.update(changes)
         ws.send_json(dict(event='start', streamSid=stream_id(i), sequenceNumber='1', start=start))
-        self.read(ws, i)
+        self.read(ws, i, welcome=True)
+        self.read(ws, i, options=True)
         return ws
 
     def push(self, ws, i, n, event, **kw):
-        ws.send_json(dict(event=event, streamSid=stream_id(i), sequenceNumber=str(n), **kw))
+        ws.send_json(dict(event=event, streamSid=stream_id(i), sequenceNumber=str(n+2), **kw))
 
-    def read(self, ws, i):
+    def read(self, ws, i, welcome=False, options=False):
         frames = []
         while True:
             msg = ws.receive_json()
@@ -109,6 +110,10 @@ class RepeatTests(TestCase):
             if msg['event'] == 'media':
                 frames.append(msg['media']['payload'])
             if msg['event'] == 'mark':
+                if welcome:
+                    self.push(ws, i, 0, 'mark', mark=msg['mark'])
+                if options:
+                    self.push(ws, i, 1, 'mark', mark=msg['mark'])
                 self.assertTrue(frames)
                 return frames
 

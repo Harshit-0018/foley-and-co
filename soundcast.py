@@ -70,6 +70,12 @@ def seat_turn(call, cue):
     _, role, line = ROLES[words[1]]
     call.treatment = {'rain':'rain','wire':'sparks','steps':'footsteps'}.get(words[1], 'dry')
     call.director.effect = Director().effect
-    call.custom = StudioScene((SCORE['opening'], 'Listen. That is '+role+'. '+line,
-                               SCORE[words[2]] if len(words)==3 else SCORE['ask']+' Five for home. Six to stay.'))
+    lead = 'Listen. That is '
+    if getattr(call, 'seat_entry', False):
+        lead = 'My studio knocks play ' if call.source == 'studio' else 'Your sound plays '
+    question = SCORE['ask']+' Five for home. Six to stay.'
+    if getattr(call, 'keypad_only', False):
+        question = 'Nell asks if I am coming home. Five for home. Six to stay.'
+    call.custom = StudioScene((SCORE['opening'], lead+role+'. '+line,
+                               SCORE[words[2]] if len(words)==3 else question))
     return call.perform()

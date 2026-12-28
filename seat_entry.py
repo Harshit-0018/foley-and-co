@@ -1,0 +1,196 @@
+"""The Last Seat on the repeat line and its offline rehearsal."""
+import asyncio
+import audioop
+import base64
+from contextlib import aclosing
+
+from rehearsal_stream import RehearsalStream
+from soundcast import SCORE, seat_turn, suggest
+from speech import Listener, recognize_choice
+from studio import RATE
+
+WELCOME = 'Felix here, your AI director. Nell is holding my train. I process speech live.'
+OPTIONS = 'Press one to record three seconds of taps. Say borrow or press two for studio knocks. Zero erases.'
+OFFER = 'Use my studio knocks without recording. Say borrow or press two.'
+CHOICE = 'Should I go home or stay on air? Say home or stay. Five for home, six to stay.'
+RETRY = 'I missed the taps. Press one to record again, or two for studio knocks.'
+ERASED = 'Take erased. Listening off. Press two for studio knocks, or pound to listen again.'
+GOODBYE = 'The train is leaving. Thanks for stopping by the studio.'
+FIXED = (WELCOME, OPTIONS, OFFER, CHOICE, RETRY, ERASED, GOODBYE)
+
+
+def cast(call, borrowed=False):
+    if borrowed:
+        call.erase()
+    role = suggest(call.cue) if call.cue else None
+    return seat_turn(call, 'cast ' + (role or 'steps'))
+
+
+def seat_voice(call, listener, audio):
+    """Only reversible choices use constrained recognition. No speech starts capture."""
+    pcm = audioop.ratecv(audio, 2, 1, RATE, 16000, None)[0]
+    choices = ('go home', 'stay on air', 'home', 'stay') if call.cue else ('borrow', 'borrow yours')
+    try:
+        text = ''
+        if isinstance(listener, Listener):
+            # Pad the detected utterance, not the live stream. Give negative
+            # phrases their own path rather than forcing a positive ending.
+            negatives = ('do not go home', 'do not stay') if call.cue else ('do not borrow',)
+            padded = bytes(6400) + pcm + bytes(9600)
+            text = recognize_choice(listener.model, padded, choices + negatives)
+            if text in negatives:
+                return call.say(CHOICE if call.cue else OFFER)
+        text = text or listener.transcribe(base64.b64encode(pcm).decode())
+        text = text.lower().strip(' .!?,')[:160]
+    except (ValueError, OSError, RuntimeError):
+        text = ''
+    if text in ('borrow', 'borrow yours', 'borrow knocks', 'studio knocks', 'use yours'):
+        if not call.cue:
+            return cast(call, borrowed=True)
+        return call.say('Press two to replace this take with studio knocks.')
+    if not text or not call.cue:
+        return call.say(CHOICE if call.cue else OFFER)
+    if text in ('stop', 'cut'):
+        return call.direct('stop')
+    if text in ('replay', 'play it again'):
+        return call.perform(replay=True)
+    if text in ('erase', 'forget', 'delete', 'erase my take'):
+        return call.say('Press zero to erase this take and turn listening off.')
+    if text in ('help', 'record', 'record my sound', 'record ambience'):
+        return call.say('One records three seconds. Two borrows. Zero erases. '+CHOICE)
+    if text in ('do not go home', 'do not stay', 'home or stay', 'stay or home'):
+        return call.say(CHOICE)
+    if text in choices or any(text in phrases for phrases in SCORE['questions'].values()):
+        return seat_turn(call, text)
+    if text.startswith('cast ') and len(text.split()) == 2:
+        events = seat_turn(call, text)
+        if events is not None:
+            return events
+    # Keep free questions on the current take. Never dispatch studio commands.
+    return call.converse(text)
+
+
+class SeatStream(RehearsalStream):
+    idle_seconds = 8
+
+    def __init__(self, call, listener):
+        super().__init__(call, listener)
+        self.call.welcome = WELCOME
+        self.call.seat_entry = True
+        self.voice_turn = seat_voice
+        self.disclosed = False
+        self.deadline = None
+        self.hinted = False
+        self.erased = False
+
+    def accepts_key(self, digit):
+        return digit == '0' or (self.disclosed and digit in '123567*#')
+
+    def process(self, msg):
+        c = self.call
+        event = msg['event']
+        if event == 'mark' and c.pending and msg['mark']['name'] == c.pending:
+            events = c.handle(msg)
+            if not self.disclosed:
+                # Only a completed disclosure may unlock input, never a stale mark.
+                if c.info.get('lines') != [WELCOME]:
+                    return c.say(WELCOME)
+                self.disclosed = True
+                if self.erased:
+                    return c.say(ERASED)
+                self.chat = bool(self.listener)
+                return c.say(OPTIONS)
+            if not self.erased and (not c.custom or c.custom[-1] not in (SCORE['home'], SCORE['stay'])):
+                self.deadline = asyncio.get_running_loop().time() + self.idle_seconds
+            return events
+        if event == 'dtmf':
+            key = msg['dtmf']['digit']
+            self.deadline = None
+            self.hinted = False
+            if key == '0':
+                self.chat = False
+                self.erased = True
+                c.keypad_only = True
+                self.window.reset()
+                self.window.floor = 100
+                c.erase()
+                return c.say(ERASED if self.disclosed else WELCOME)
+            if key == '*':
+                return c.direct('stop')
+            self.erased = False
+            if key == '#':
+                self.chat = bool(self.listener) and not self.chat
+                c.keypad_only = not self.chat
+                return c.say(('Listening on. ' if self.chat else 'Listening off. ') +
+                             ('Five for home. Six to stay.' if c.cue else 'One records. Two borrows.'))
+            if key == '1':
+                c.erase()
+                return c.direct('capture')
+            if key == '2' or (key == '7' and not c.cue):
+                return cast(c, borrowed=True)
+            if not c.cue:
+                return c.say('No take yet. Press one to record three seconds or two to borrow.')
+            if key == '7':
+                return cast(c)
+            if key in '56':
+                return seat_turn(c, 'home' if key == '5' else 'stay')
+            return c.perform(replay=True)
+        if event == 'media' and c.state == 'recording':
+            # Call.handle trims and measures the completed take. Rendering is
+            # deferred, so replace the general studio scene before any audio plays.
+            events = c.handle(msg)
+            if events:
+                return cast(c) if c.cue else c.say(RETRY)
+            return events
+        return c.handle(msg)
+
+    async def interrupt(self, send):
+        self.deadline = None
+        self.hinted = False
+        await super().interrupt(send)
+
+    async def timed_input(self, source, send):
+        """Keep one receive outstanding across the reminder. Never count narration."""
+        it = aiter(source)
+        pending = None
+        loop = asyncio.get_running_loop()
+        try:
+            while True:
+                if self.deadline is None and pending is None:
+                    yield await anext(it)
+                    continue
+                if pending is None:
+                    pending = asyncio.ensure_future(anext(it))
+                delay = None if self.deadline is None else max(0, self.deadline-loop.time())
+                if delay is not None and (delay == 0 or not (await asyncio.wait([pending], timeout=delay))[0]):
+                    self.deadline = None
+                    if self.hinted:
+                        self.chat = False
+                        await self.answer(None, send, ('say', GOODBYE))
+                        if self.playback:
+                            await self.playback
+                        return
+                    self.hinted = True
+                    reminder = CHOICE if self.call.cue else OFFER
+                    if not self.chat:
+                        reminder = 'Five for home. Six to stay.' if self.call.cue else 'Press two for studio knocks.'
+                    await self.answer(None, send, ('say', reminder))
+                    continue
+                msg = await pending
+                pending = None
+                yield msg
+        except StopAsyncIteration:
+            return
+        finally:
+            if pending is not None:
+                pending.cancel()
+                await asyncio.gather(pending, return_exceptions=True)
+
+    async def run(self, incoming, send):
+        try:
+            async with aclosing(self.timed_input(incoming, send)) as messages:
+                await super().run(messages, send)
+        finally:
+            self.deadline = None
+            self.disclosed = False
+            self.window.floor = 100

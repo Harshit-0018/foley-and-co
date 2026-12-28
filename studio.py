@@ -193,6 +193,8 @@ class Call:
         shape, count = profile(self.cue) if self.cue else ('none', 0)
         context = (f'{PLAYS[d.genre].title}, {d.genre}. Effect: {d.effect}. '
                    f'Cue: {shape}. Audible groups: {count}. ')
+        if getattr(self, 'seat_entry', False):
+            context = f'The Last Seat. Nell is holding the train. Cue: {shape}. Audible groups: {count}. '
         if self.cue:
             lines = d.lines(shape)
             lines = (lines[0],observation(d.genre, measure(self.cue), self.rhythm, self.treatment),lines[2])
@@ -214,7 +216,9 @@ class Call:
             line = 'We can go slowly. Nothing goes on air. Want to borrow my knocks?'
             generated = False
         elif query.startswith(('what scene','which scene','what is the scene','what are we making','what is our scene')):
-            line = f'We are staging {PLAYS[d.genre].title}. The genre is {d.genre}.'
+            line = ('We are staging The Last Seat. Nell is holding the train.'
+                    if getattr(self, 'seat_entry', False)
+                    else f'We are staging {PLAYS[d.genre].title}. The genre is {d.genre}.')
             generated = False
         elif query in ('why that sound','why those knocks','why did you choose that','what does my sound mean','what does the sound mean','what does my cue mean'):
             if self.cue:

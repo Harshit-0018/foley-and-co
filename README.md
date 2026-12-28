@@ -6,6 +6,10 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 **Phone testing stays offline.** The [repeat inbound service](PHONE.md#repeat-inbound-calls) supports three concurrent reservations and redial after hangup. Both phone factories default to disabled. The public browser demo does not place calls.
 
+## Rehearse the phone opening
+
+In the [offline phone rehearsal](PHONE.md#the-last-seat-by-phone), Felix introduces Nell and explains live speech processing. Say **borrow** for studio knocks or press **1** and tap for three seconds. Felix casts the sound automatically. Say **go home** or **stay on air**. Press **0** to erase the take and stop listening. These controls apply to the repeat phone adapter. The browser walkthrough follows below.
+
 ## Cast a sound in The Last Seat
 
 Felix has spent eleven years behind a microphone. His sister Nell is holding the last train for him. Will he come home tonight?

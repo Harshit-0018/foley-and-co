@@ -20,6 +20,7 @@ class RehearsalStream:
     """Consume an ordered input stream and emit media, mark and clear individually."""
     def __init__(self, call=None, listener=None, *, voice_first=False):
         self.run_native = asyncio.to_thread
+        self.voice_turn = None
         self.listener = listener
         self.chat = bool(voice_first and listener)
         self.window = SpeechWindow()
@@ -69,7 +70,7 @@ class RehearsalStream:
             if not loop.is_closed():
                 loop.call_soon_threadsafe(publish, pcm)
         draft.on_opening = announce
-        job = asyncio.create_task(self.run_native(respond,draft,self.listener,audio))
+        job = asyncio.create_task(self.run_native(self.voice_turn or respond,draft,self.listener,audio))
         try:
             done, _ = await asyncio.wait((job,ready),return_when=asyncio.FIRST_COMPLETED)
             if job in done:
@@ -153,6 +154,9 @@ class RehearsalStream:
                     self.metrics['last_first_frame_ms'] = round((time.monotonic()-began)*1000)
                     began = None
 
+    def accepts_key(self, digit):
+        return True
+
     def process(self, msg):
         if msg['event'] == 'dtmf' and msg['dtmf']['digit'] == '#':
             self.chat = bool(self.listener) and not self.chat
@@ -190,7 +194,7 @@ class RehearsalStream:
                     raise ValueError('Unexpected start')
                 if event == 'dtmf':
                     digit = msg['dtmf']['digit']
-                    if digit not in tuple('0123456789*#'):
+                    if digit not in tuple('0123456789*#') or not self.accepts_key(digit):
                         continue
                     await self.interrupt(send)
                     self.window.reset()

@@ -8,6 +8,7 @@ from phone_gateway import build_gateway
 from inbound_slots import InboundLine
 from rehearsal_stream import RehearsalStream
 from studio import Call, LINE13
+from seat_entry import SeatStream, FIXED
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ class Pilot:
         return True
 
 
-def load_sessions(*, voice_first=False):
+def load_sessions(*, voice_first=False, seat=False):
     from rehearsal_stream import PROMPT, GUIDE, KEYS, INTRO
     from radio import BANK, consequence
     from local_ai import Writer
@@ -54,14 +55,17 @@ def load_sessions(*, voice_first=False):
     # Only precompute published dialogue. No transcript, generated ending or caller
     # recording ever enters this table. Startup finishes before the webhook opens.
     fixed=[PROMPT, GUIDE, KEYS, INTRO, *LINE13.values()]
-    for row in BANK:
+    if seat:
+        fixed = list(FIXED)
+    for row in (() if seat else BANK):
         fixed.extend([row['opening'], row['steady'], consequence(row,'held','dry')])
     ready={line:voice(line) for line in fixed}
     def narrate(line):
         return ready[line] if line in ready else voice(line)
     retry=voice('I lost that line. Press three to replay or zero to erase.')
     def session():
-        adapter=RehearsalStream(Call(voice=narrate,writer=writer),listener,voice_first=voice_first)
+        call = Call(voice=narrate, writer=writer)
+        adapter = SeatStream(call, listener) if seat else RehearsalStream(call, listener, voice_first=voice_first)
         adapter.retry_audio=retry
         return adapter
     return session
@@ -92,11 +96,11 @@ def create_inbound_app():
     if (not re.fullmatch(r'https://[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+', origin)
             or not token.strip() or token == 'invented-local-fixture'):
         raise ValueError('Expected HTTPS origin and private validation token')
-    return build_gateway(origin, token, load_sessions(), line=line, seconds=180)
+    return build_gateway(origin, token, load_sessions(seat=True), line=line, seconds=180)
 
 
 def rehearsal_app(sessions=None):
     """In-process multi-call fixture only. No live credentials, public listener or dialing."""
-    factory = sessions or load_sessions(voice_first=True)
+    factory = sessions or load_sessions(seat=True)
     return build_gateway('https://radio.invalid', 'invented-local-fixture',
                          factory, allowed_calls=4, seconds=90)

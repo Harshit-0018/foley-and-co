@@ -19,6 +19,7 @@ from pilot_check import account, fields, origin, sid, signed, token, connect as 
 from rehearsal_stream import RehearsalStream
 from studio import Call, WINDOW
 from phone_app import load_sessions
+from seat_entry import WELCOME, SCORE
 from foley import decode, packets, knocks
 import json
 
@@ -32,7 +33,7 @@ class Fixture:
         self.frames.append(json.dumps(msg))
 
 
-async def check(tls=False,real=False,repeat=False):
+async def check(tls=False,real=False,repeat=False,seat=False):
     with tempfile.TemporaryDirectory() as folder, socket.socket() as sock:
         sock.bind(('127.0.0.1',0))
         port=sock.getsockname()[1]
@@ -48,7 +49,7 @@ async def check(tls=False,real=False,repeat=False):
             config = dict(ssl_keyfile=str(key),ssl_certfile=str(pem))
             trust = ssl.create_default_context(cafile=str(pem))
             http,socket_scheme = 'https','wss'
-        build = load_sessions() if real else None
+        build = load_sessions(seat=seat) if real else None
         sessions=[]
         def session():
             link = build() if real else RehearsalStream(Call(lambda _:b'\x01\x10'*320))
@@ -101,7 +102,29 @@ async def check(tls=False,real=False,repeat=False):
                                     frames.append(msg['media']['payload'])
                                 if msg['event']==event:
                                     return msg,frames
-                    if real:
+                    if seat:
+                        welcome, frames = await until('mark')
+                        adapter = sessions[-1]
+                        assert not adapter.chat and adapter.call.info['lines']==[WELCOME]
+                        print('Disclosure length', len(frames)*.02, 'seconds', flush=True)
+                        await push('mark', mark=welcome['mark'])
+                        options, more = await until('mark')
+                        print('Complete prompt length', (len(frames)+len(more))*.02, 'seconds', flush=True)
+                        assert adapter.chat
+                        await push('mark', mark=options['mark'])
+                        await key('1')
+                        await audio(knocks().ljust(WINDOW,b'\0'))
+                        await until('media')
+                        assert adapter.chat and adapter.call.source == 'mic'
+                        assert adapter.call.custom[0] == SCORE['opening']
+                        spoken = subprocess.check_output(['ffmpeg','-v','error','-f','lavfi','-i',
+                            'flite=text=Go home:voice=slt','-ar','8000','-f','s16le','-'])
+                        await audio(spoken+bytes(12800))
+                        await until('clear')
+                        mark, frames = await until('mark')
+                        assert adapter.call.custom[-1] == SCORE['home'] and any(decode(frames))
+                        print('Recorded take, automatic casting and spoken home passed', flush=True)
+                    elif real:
                         await until('media')
                         await key('1')
                         await until('clear')
@@ -135,6 +158,9 @@ async def check(tls=False,real=False,repeat=False):
                         assert len(frames)==2 and any(decode(frames))
                     await push('mark',mark=mark['mark'])
                     await key('0')
+                    if seat:
+                        await until('mark')
+                        assert not adapter.chat and not adapter.call.cue and not adapter.call.custom
                     await push('stop',stop=dict(accountSid=account,callSid=fields['CallSid']))
                     try:
                         await ws.recv()
@@ -147,10 +173,12 @@ async def check(tls=False,real=False,repeat=False):
             await runner
         adapter=sessions[-1]
         assert adapter.call.state=='closed' and not adapter.call.cue and not adapter.call.pitches
-        assert not adapter.chat and adapter.metrics['marks']==1
+        assert not adapter.chat and adapter.metrics['marks']==(3 if seat else 1)
         print('TLS' if tls else 'HTTP',adapter.metrics)
     print('Loopback POST, upgrade, signed stream, audio, mark and hangup passed')
 
 
 if __name__=='__main__':
-    asyncio.run(check('--tls' in sys.argv or '--models' in sys.argv,'--models' in sys.argv,'--repeat' in sys.argv))
+    seat = '--seat' in sys.argv
+    real = seat or '--models' in sys.argv
+    asyncio.run(check(real or '--tls' in sys.argv, real, seat or '--repeat' in sys.argv, seat))

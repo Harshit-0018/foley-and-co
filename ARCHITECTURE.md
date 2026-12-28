@@ -159,6 +159,7 @@ The simulated recognizer previously restarted after about 306 ms. In the updated
 | [Listening room](demo/index.html) | React, [scene timing](demo/scenes.js), optional recording and chat | Server, model files, account or microphone |
 | [server:app](server.py) | Local UI, studio WebSocket, optional shared model instances and one session per connection | Public hosting, Twilio credentials or database |
 | [phone_app:create_app](phone_app.py) | Separate inbound ASGI application. The default factory registers no phone routes. | Studio UI or browser socket |
+| [phone_app:create_inbound_app](phone_app.py) | Separate repeat-call factory with [The Last Seat](seat_entry.py) | No default routes, outbound calling or browser endpoint |
 | [phone_preflight.py](phone_preflight.py) | Offline checks with invented identities and synthetic sound | Live calls, provider credentials or public URLs |
 
 The studio loads available model files at startup. The inbound pilot requires its local models and warms the greeting before use. There is no queue service, cloud database or hosted AI endpoint in the runtime.
@@ -289,6 +290,12 @@ sequenceDiagram
 The [pilot](PHONE.md) binds admission to a configured account, calling number and destination. It reserves a slot with an empty file and issues a short-lived in-memory ticket. The file must be on persistent storage. The pilot needs one process because a second worker would not know the ticket. Neither the marker nor the timeout guarantees a billing limit.
 
 The separate [repeat inbound factory](PHONE.md#repeat-inbound-calls) uses [inbound_slots.py](inbound_slots.py) to track pending handshakes, active calls and recent webhook IDs in one process. A socket releases only the slot it successfully claimed. Hangup clears session state even if a native job is still finishing on an isolated draft. Each stream owns its speech window, conversation and playback. The shared speech model creates a new recognizer per utterance. Narration is serialized and a busy writer can fall back to authored lines.
+
+### The Last Seat entry
+
+The repeat line and default rehearsal use [SeatStream](seat_entry.py). The earlier diagram shows the pilot. On the repeat line, the opening playback marker unlocks recognition. A stale marker cannot reopen a cleared session. The adapter accepts an explicit recording key or a borrowed sound and routes the resulting cue to [soundcast.py](soundcast.py) before rendering. The dedicated voice handler cannot invoke the general studio recorder. It checks reversible choices, then passes open questions to Felix with the current story context.
+
+The silence timer starts only after an eligible prompt finishes playing. A single pending receive stays alive across the reminder. Interruption cancels the deadline. Zero detaches pending work, clears the speech window and mutes recognition. See [audio handling and limits](PHONE.md#audio-and-privacy).
 
 ## What remains after a session
 
