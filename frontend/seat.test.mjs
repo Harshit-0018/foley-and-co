@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {suggest,seat,restoreSeat,parts} from './seat.mjs'
+import {suggest,seat,restoreSeat,seatAside,parts} from './seat.mjs'
 import {cover} from './pressing.mjs'
 import {script} from './episode.mjs'
 test('telephone-rate texture suggestions include silence and repeated impacts',()=>{
@@ -27,4 +27,15 @@ test('spoken casting accepts only explicit roles and step synonyms',()=>{
  for(const [role] of parts)assert.deepEqual(restoreSeat('cast '+role),seat(role))
  for(const q of ['cast step','cast footsteps','CAST STEPS'])assert.deepEqual(restoreSeat(q),seat('steps'))
  for(const q of ['do not cast steps','cast cast','cast steps home','cast nothing'])assert.ok(!restoreSeat(q))
+})
+test('Felix remembers the current role and reacts to the chosen ending',()=>{
+ for(const [key,,sound] of parts){
+   const scene=seat(key)
+   assert.ok(seatAside(scene,'What did you hear?').includes(sound))
+   const replies=['','home','stay'].map(end=>seatAside(seat(key,end),'how do you feel'))
+   assert.equal(new Set(replies).size,3)
+   assert.ok(seatAside(scene,'make me laugh'))
+   assert.equal(seatAside(scene,'do not make me laugh'),undefined)
+ }
+ assert.equal(seatAside(null,'what did you hear'),undefined)
 })

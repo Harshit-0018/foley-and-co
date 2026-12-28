@@ -43,9 +43,20 @@ def seat_turn(call, cue):
             return call.say('I need a louder take. Press one to record.')
         return call.say('Try '+ROLES[key][1]+'. Say cast '+key+
                         ', or press seven. You can cast ticket, bell, rain, engine, steps or wire.')
+    if active:
+        # Derive memory from the current cut so a retake or erasure cannot leak old cues.
+        key = next(k for k, role in ROLES.items() if call.custom[1].endswith(role[2]))
+        memory, joke = SCORE['asides'][key]
+        question = cue.rstrip('?.!')
+        if question in SCORE['questions']['joke']:
+            return call.say(joke)
+        if question in SCORE['questions']['sound']:
+            return call.say('You gave me '+ROLES[key][1]+'. '+memory)
+        if question in SCORE['questions']['why']:
+            ending = next((e for e in ('home','stay') if call.custom[-1] == SCORE[e]), 'ask')
+            return call.say(memory+' '+SCORE['feelings'][ending])
     if active and cue in ('home', 'stay', 'go home', 'stay on air'):
         end = cue.split()[-1] if 'home' in cue else 'stay'
-        key = next(k for k, role in ROLES.items() if call.custom[1].endswith(role[2]))
         call.custom = StudioScene((*call.custom[:2], SCORE[end]))
         return call.say(SCORE[end]+' Your story code is seat '+key+' '+end+'.')
     words = cue.split()

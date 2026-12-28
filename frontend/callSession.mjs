@@ -1,4 +1,4 @@
-import {parts,seat,suggest,restoreSeat} from './seat.mjs'
+import {parts,seat,suggest,restoreSeat,seatAside} from './seat.mjs'
 import {cover,editionFile} from './pressing.mjs'
 import {reading,takeNote} from './takeNotes.mjs'
 import {decide,chapter,stage,recall,motivation,revision,resumeScene,afterword} from './broadcast.mjs'
@@ -518,6 +518,8 @@ export function createCall(ctx,scenes,index,update,hangup){
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
    if(/^(?:start |play )?(?:the )?last broadcast$/i.test(q))return improvise('', 'start')
+   const aside=seatAside(lastScene,q)
+   if(aside)return say(aside,null,/laugh|joke|mood/i.test(q)?'joke':'recast')
    const restore=restoreSeat(q)
    const ending=lastScene?.seat&&/^(?:go home|go home please|home|stay|stay on air)$/i.test(q)
    if(restore||ending||/^(?:the last seat|soundcast|cast my sound)$/i.test(q)){

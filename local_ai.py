@@ -110,14 +110,31 @@ class Writer:
                 'With the pencil, the poet reveals a floating wooden palace.\n'
                 'With the drum, the drummer follows a dancing polar bear.\n')
     retry_open = True
+    sentence_ends = frozenset()
+
+    def draft_bias(self, words):
+        """Discourage echoes without blocking vocabulary or changing validation."""
+        bias = {}
+        for word in words:
+            if not word:
+                continue
+            ids = self.model.tokenize((' '+word).encode(), add_bos=False)
+            # Never discourage a shared subword, such as the start of a name.
+            if isinstance(ids, list) and len(ids) == 1:
+                bias[ids[0]] = -5.0
+        return bias
+
 
     def __init__(self, path=PATH):
         check(path)
         from llama_cpp import Llama
         self.grammar = image_grammar
         self.lock = threading.Lock()
-        self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=2, n_threads_batch=2, use_mmap=False,
+        # Reserve CPU capacity for the listener and narrator on a shared host.
+        self.model = Llama(model_path=str(path), n_ctx=2048, n_threads=1, n_threads_batch=1, use_mmap=False,
                            n_gpu_layers=0, verbose=False, chat_format='chatml')
+        self.sentence_ends = frozenset(ids[0] for mark in (b'.', b'!', b'?')
+                                       if len(ids := self.model.tokenize(mark, add_bos=False)) == 1)
         # Prime only the public prefix before accepting callers.
         self.model.eval(self.model.tokenize(self.examples.encode()))
 
@@ -179,7 +196,7 @@ class Writer:
             self.lock.release()
 
     def payoff(self, note, row, beat, recent):
-        """At most two open drafts and one constrained detail within the same turn. No raw audio enters the prompt."""
+        """At most three open drafts and one constrained detail within the same turn. No raw audio enters the prompt."""
         from radio import acceptable, prop_for
         if not self.lock.acquire(blocking=False):
             return None
@@ -200,10 +217,20 @@ class Writer:
             prompt = self.examples + lead.rstrip()
             seed = int.from_bytes(hashlib.sha256(
                 f'{premise}|{beat}|{len(recent)}'.encode()).digest()[:4], 'little')
+            echoes = {actor, prop, 'slipper', 'palace', 'bear'}
+            if any('treasure' in old.lower() for old in recent):
+                echoes.add('treasure')
+            bias = self.draft_bias(echoes)
+
+            def finished(ids, scores):
+                # llama.cpp supplies the tokens already consumed, including punctuation.
+                return (len(ids) > 0 and ids[-1] in self.sentence_ends
+                        or time.monotonic()-began >= 2.4)
+
             def draft(attempt):
                 result = self.model.create_completion(prompt + ' a', seed=(seed+attempt*9973) % 2**32,
                     # Reserve time for constrained decoding under CPU contention.
-                    stopping_criteria=lambda ids, scores: time.monotonic()-began >= 2.4,
+                    stopping_criteria=finished, logit_bias=bias or None,
                     temperature=.82, repeat_penalty=1.14, max_tokens=12, stop=['\n','<|im_end|>'])
                 raw = result['choices'][0]['text']
                 line = None

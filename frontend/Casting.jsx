@@ -15,6 +15,11 @@ export default function Casting({view,send,session}){
      <p>Should Felix leave the station?</p>
      <button className="pick" onClick={()=>send('home')}>Go home</button>
      <button className="pick" onClick={()=>send('stay')}>Stay on air</button>
+     <details><summary>Ask Felix about this take</summary>
+       <button onClick={()=>send('what did you hear')}>What did you hear?</button>
+       <button onClick={()=>send('how do you feel')}>How do you feel?</button>
+       <button onClick={()=>send('make me laugh')}>Make me laugh</button>
+     </details>
      <p>Story code · seat {key} {view.ending}<br/>Type it on another call to restage with a new sound. No audio is saved.</p>
    </>}
  </section>

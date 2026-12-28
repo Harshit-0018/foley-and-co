@@ -15,6 +15,8 @@ Felix has spent eleven years behind a microphone. His sister Nell is holding the
 
 In the browser call, try `cast steps` followed by `go home`. Change your mind with `stay on air` or recast the same take with `cast rain`.
 
+After choosing an ending, open **Ask Felix about this take**. Try **How do you feel?** before and after switching endings. **What did you hear?** recalls the role you chose. **Make me laugh** gets a joke about that sound. These authored replies come from the current scene and leave your recording intact.
+
 Type a story code like `seat wire home` in another browser call to recreate that branch with a fresh take or studio knocks. Codes contain no audio, name or account identifier. They do not recover a past recording. The Last Seat uses an authored script so both phone and browser can replay the same choices. For Qwen improvisation, use **Improvise a scene**.
 
 ## Direct The Last Broadcast

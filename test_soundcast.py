@@ -44,6 +44,24 @@ class Casting(unittest.TestCase):
                 self.assertEqual(c.custom,expected)
         self.assertIsNone(seat_turn(c,'seat invalid stay'))
 
+    def test_asides_follow_current_take_and_do_not_change_it(self):
+        call = Call(lambda _: bytes(320))
+        start(call)
+        digit(call,'2')
+        for role in ROLES:
+            for ending in ('', 'home', 'stay'):
+                seat_turn(call, ('seat '+role+' '+ending).strip())
+                cut = call.custom
+                for question, expected in [('what did you hear', ROLES[role][1]),
+                                           ('why', SCORE['feelings'][ending or 'ask']),
+                                           ('make me laugh', SCORE['asides'][role][1])]:
+                    seat_turn(call, question)
+                    self.assertIn(expected, call.info['lines'][0])
+                    self.assertIs(call.custom, cut)
+                self.assertIsNone(seat_turn(call, 'do not make me laugh'))
+        digit(call, '0')
+        self.assertIsNone(seat_turn(call, 'what did you hear'))
+
     def test_keypad_recovery_after_unclear_speech(self):
         stream=RehearsalStream(Call(lambda _:bytes(320)),Mock(),voice_first=True)
         start(stream.call)

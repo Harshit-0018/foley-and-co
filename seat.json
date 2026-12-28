@@ -3,6 +3,57 @@
  "ask":"Nell says, Felix, are you coming home or keeping the station on air? Say home or stay.",
  "home":"I put down the microphone. The seat beside Nell is still warm. For once, someone else can announce the morning.",
  "stay":"I turn up the transmitter. A second microphone clicks on. Nell says, Move over, little brother. We can do the night shift together.",
+  "questions": {
+    "why": [
+      "why",
+      "why did you do that",
+      "how do you feel",
+      "what changed",
+      "what are you thinking"
+    ],
+    "sound": [
+      "what did i play",
+      "what was my sound",
+      "what did you hear",
+      "what do you remember"
+    ],
+    "joke": [
+      "tell me a joke",
+      "make me laugh",
+      "lighten the mood"
+    ]
+  },
+  "feelings": {
+    "ask": "I know how to fill dead air. I have no idea what to say to my sister. Home, or stay on air?",
+    "home": "I nearly gave her another goodnight over the radio. This time I get to say it in person.",
+    "stay": "I thought I had to choose between Nell and the station. Then she reached for the spare mic."
+  },
+  "asides": {
+    "ticket": [
+      "That second ticket was for me.",
+      "Two tickets, and I still tried to get a family discount."
+    ],
+    "bell": [
+      "Two rings. She remembered our code.",
+      "I asked for a wake-up call. She booked the whole platform."
+    ],
+    "rain": [
+      "She kept my coat dry all these years.",
+      "I forecast a dry evening. The roof has issued a correction."
+    ],
+    "engine": [
+      "I would know that laugh over any engine.",
+      "Nell finally got a job where running late is a public announcement."
+    ],
+    "steps": [
+      "She still walks on the outside of my boots.",
+      "Those are my boots. Apparently they got a better offer."
+    ],
+    "wire": [
+      "For a second I could hear her breathing on the line.",
+      "Eleven years of radio and my best connection is a loose wire."
+    ]
+  },
  "roles":[
  ["ticket","short tap","a ticket punch","She punched two tickets. One still has my name."],
  ["bell","bright ring","a platform bell","Two rings. Our childhood code for wait for me."],

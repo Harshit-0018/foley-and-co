@@ -39,3 +39,13 @@ export function restoreSeat(q){
  const m=/^seat (\w+)(?: (home|stay))?$/i.exec(q.trim())
  return m&&seat(m[1].toLowerCase(),m[2]?.toLowerCase())
 }
+
+export function seatAside(scene,words){
+ const part=parts.find(p=>p[0]===scene?.seat)
+ if(!part)return
+ const cue=words.trim().toLowerCase().replace(/[.!?]+$/,'')
+ const [memory,joke]=score.asides[scene.seat]
+ if(score.questions.joke.includes(cue))return joke
+ if(score.questions.sound.includes(cue))return 'You gave me '+part[2]+'. '+memory
+ if(score.questions.why.includes(cue))return memory+' '+score.feelings[scene.end||'ask']
+}

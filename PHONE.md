@@ -27,7 +27,10 @@ For a first improvisation in a known setting with a single sound, the adapter st
 
 In the ready state, a short recognition pass checks eight explicit “improvise a …” requests. Only a complete match with sufficiently confident words can take this path. Other speech goes through open transcription. The endpoint detector waits for 21 quiet frames (420 ms) before recognition. Measure that wait separately from server processing, transport and handset playback.
 
+In The Last Seat, try “what did you hear”, “how do you feel” or “make me laugh”. The active role and ending determine Felix’s aside. The response uses the shared script in seat.json and does not replace the current cut.
+
 The local writer primes a shared example prompt at startup. Each scene gets an independent open draft with a 2.4 second budget checked between tokens. Prompt processing and repairs can take longer. A failed draft can use up to two more seeds if less than 1.45 seconds have elapsed before each retry. All drafts share the original deadline. The writer declines simultaneous access. Opening audio can play while the reveal is being written.
+The writer discourages single-token echoes of the prop, actor and demonstration objects. It checks for sentence punctuation between tokens to stop decoding after a complete line. Validation still applies to every draft.
 
 A rejected draft has one opportunity for a short model-generated repair if the first pass took at most 2.5 seconds. A grammar constrains the color and noun to words that fit the scene and excludes recent words. The result passes the same scene checks. The optional afterword uses a related vocabulary and the shared score. If the model is unavailable, slow or returns unusable text, the authored alternatives stay available.
 

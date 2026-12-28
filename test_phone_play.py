@@ -198,6 +198,13 @@ class ConcurrentStreams(unittest.TestCase):
 
 
 class WriterChecks(unittest.TestCase):
+    def test_echo_penalty_skips_shared_subwords(self):
+        from local_ai import Writer
+        w = Writer.__new__(Writer)
+        w.model = Mock()
+        w.model.tokenize.side_effect = [[9], [11, 22]]
+        self.assertEqual(w.draft_bias(['fox', 'astronaut', None]), {9:-5.0})
+
     def test_voice_filter(self):
         from radio import acceptable,setting
         for line in ['The judge uncovers a hidden weapon.', 'The judge finds a map behind the map.',
@@ -311,6 +318,8 @@ class WriterChecks(unittest.TestCase):
         with patch('local_ai.time.monotonic',side_effect=[1,4]):
             self.assertIsNone(w.payoff('forest',setting('forest'),'Three taps.',[]))
         stop = w.model.create_completion.call_args.kwargs['stopping_criteria']
+        w.sentence_ends = {42}
+        self.assertTrue(stop([8,42], []))
         with patch('local_ai.time.monotonic', side_effect=[3.39, 3.41]):
             self.assertFalse(stop([], []))
             self.assertTrue(stop([], []))
