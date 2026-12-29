@@ -1,9 +1,10 @@
 """Real Vosk through synthetic telephone audio, with no carrier or remote API."""
+import audioop
 import subprocess
 
 from foley import decode, packets
 from phone_voice import SpeechWindow
-from seat_entry import SeatStream, seat_voice
+from seat_entry import SeatDecoder, SeatStream, seat_voice
 from soundcast import SCORE
 from speech import Listener
 from studio import Call
@@ -17,13 +18,19 @@ def check():
         SeatStream(call, listener)
         start(call)
 
-        def say(words):
+        def say(words, *, streaming=False):
             pcm = subprocess.check_output([
                 'ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
                 f'flite=text={words}:voice={voice}', '-ar', '8000', '-f', 's16le', '-'])
-            turns = [a for kind, a in SpeechWindow().push(decode(packets(pcm+bytes(12800))))
+            turns = [a for kind, a in SpeechWindow(phrase_grace=streaming).push(decode(packets(pcm+bytes(12800))))
                      if kind == 'utterance']
             assert len(turns) == 1
+            if streaming:
+                decoder = SeatDecoder(listener.model, listener.short_model)
+                sample = audioop.ratecv(turns[0],2,1,8000,16000,None)[0]
+                decoder.advance(sample[:8000],False)
+                decoder.advance(sample,True)
+                call.partial_transcript = decoder
             seat_voice(call, listener, turns[0])
             assert call.state != 'recording'
 
@@ -45,6 +52,11 @@ def check():
                 assert call.seat.turn == turn+1 and call.seat.choice == 'home', call.seat
                 assert anchor in call.seat.line and call.seat.source == 'fallback', call.seat
             print(voice, 'two spoken reasons retained through mu-law', flush=True)
+        for refusal in ('do not go home','do not stay','home or stay'):
+            previous = call.seat
+            say(refusal, streaming=True)
+            assert call.seat == previous, (voice,refusal,call.seat)
+        print(voice, 'streaming refusals and ambiguous choice left the decision unchanged')
         call.close()
         print(voice, 'decline, borrow, endings and negation passed', flush=True)
 

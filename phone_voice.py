@@ -63,8 +63,10 @@ class SpeechWindow:
                     self.hot = self.quiet = 0
                     self.preroll = 0
                     yield 'utterance',audio
-                elif self.on_progress and len(self.samples)%7 == 0:
-                    self.on_progress(self.samples)
+                elif self.on_progress and (len(self.samples)%4 == 0 or self.quiet == 3):
+                    # Start work during the pause. The endpoint itself is unchanged.
+                    remaining = limit-self.quiet if self.quiet >= 3 else 0
+                    self.on_progress(self.samples, remaining)
 
 
 def respond(call, listener, audio):

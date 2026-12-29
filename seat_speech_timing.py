@@ -21,7 +21,7 @@ def fixture(words,voice):
     return [decode([part]) for part in packets(raw+bytes(14400))]
 
 
-async def run(turns=30, concurrent=False):
+async def run(turns=30, concurrent=False, *, collect=False):
     samples = [(words,voice,fixture(words,voice)) for voice in ('slt','rms')
                for words in ('go home','stay on air')]
     t = perf_counter()
@@ -29,7 +29,10 @@ async def run(turns=30, concurrent=False):
     print('Vosk startup ms',round(1000*(perf_counter()-t)),flush=True)
     budget = RenderBudget(3)
 
+    deadlines = 0
+
     async def trial(i):
+        nonlocal deadlines
         words,voice,frames = samples[i%len(samples)]
         call = deepcopy(template(i%2))
         call.sid = "trial-"+str(i)
@@ -70,6 +73,7 @@ async def run(turns=30, concurrent=False):
             tail = data[len(call.cue)+2880+1600:len(call.cue)+2880+2080]
             assert (audioop.rms(tail,2)>400)==('home' in words)
         if result is None:
+            deadlines += link.metrics['timed_out']
             print('Deadline' if link.metrics['timed_out'] else 'Clarification',flush=True)
         await link.interrupt(out.put)
         call.close()
@@ -88,10 +92,33 @@ async def run(turns=30, concurrent=False):
     times.sort()
     print('Warm resolved',len(times),'of',turns,'under 1s',sum(x<1000 for x in times),
           'p50',median(times) if times else None,'p95',times[ceil(.95*len(times))-1] if times else None)
+    if collect:
+        return times, deadlines
     assert len(times)==turns and median(times)<1200 and times[ceil(.95*turns)-1]<2200
+
+
+async def suite():
+    """Repeat the Phase 44 mix with a fresh model and one cold turn per group."""
+    times = []
+    deadlines = 0
+    for number, concurrent in enumerate((False,True,False,False),1):
+        print('Group',number,'streams',3 if concurrent else 1,flush=True)
+        batch, timeout_count = await run(concurrent=concurrent,collect=True)
+        times.extend(batch)
+        deadlines += timeout_count
+    times.sort()
+    fast = sum(ms<1000 for ms in times)
+    print('Resolved',len(times),'/120, deadlines',deadlines,'under 1s',fast,
+          'p50',median(times) if times else None,
+          'p95',times[ceil(.95*len(times))-1] if times else None,'max',max(times,default=None))
+    assert len(times)==120 and not deadlines, 'Missed spoken choices'
+    assert fast==120, 'One or more responses took at least a second'
 
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--concurrent', action='store_true', help='send three callers at a time')
-    asyncio.run(run(concurrent=parser.parse_args().concurrent))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--suite',action='store_true',help='check 120 warm choices against the one-second goal')
+    mode.add_argument('--concurrent', action='store_true', help='send three callers at a time')
+    args = parser.parse_args()
+    asyncio.run(suite() if args.suite else run(concurrent=args.concurrent))

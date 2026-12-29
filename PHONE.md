@@ -64,22 +64,43 @@ For synthetic tests, inspect `call.seat.source` for `generated`, `fallback` or `
 
 ### Response time and interruptions
 
-The Seat adapter starts local Vosk recognition while the caller speaks. Each turn has one decoder and at most one background feed. A busy decoder catches up from the next snapshot. The last pass consumes the remaining samples, then the existing choice and refusal checks run. The bundled English model uses a narrower search in a temporary directory. The shared model files stay intact. A custom layout or a system without directory symlinks uses the usual decoder.
+The Seat adapter feeds local Vosk while the caller speaks. Each call has at most one active recognition job. While it runs, each new snapshot replaces the pending one. The decoder picks up all missing samples as soon as the current job finishes. The bundled English model loads two search configurations at startup. The shorter search still uses the full vocabulary. It applies only after a take exists and for utterances up to 1.7 seconds including the buffer and pause. Longer utterances restart from the first sample with the wider search. The independent choice and refusal check also uses the wider configuration. Both models share the original files on disk but add startup and memory cost. Custom layouts and machines without directory symlinks use the usual decoder.
+
+During a pause containing digital silence, the stream can finish recognition provisionally with zero padding. It tries this once per short utterance. It only uses the result if the final audio matches byte for byte. A breath, correction or continuing background noise invalidates the prediction. No decision or playback starts before the real endpoint. No audio or transcript is reused across turns.
 
 After 420 ms of quiet (580 ms for longer phrases), the configured Seat line allows 1.55 seconds for the first audio from speech or an ending choice. If the worker misses that deadline, Felix plays a prepared retry prompt. The overall render limit remains 24 seconds. Hearing the first tap does not mean all narration has finished. Cutting off a decision before its playback mark restores the previous choice. A late mark cannot confirm a cancelled reply. The initial cast stays available so callers can interrupt the question to choose an ending.
 
 Run these separately on an idle machine. The speech probe needs the installed Vosk model and FFmpeg with Flite.
 
 ```sh
-python -m unittest test_phase44
+python -m unittest test_phase44 test_phase45
 python seat_stress_check.py
 python seat_speech_timing.py
 python seat_speech_timing.py --concurrent
+python seat_speech_timing.py --suite
 ```
 
-The stress probe shares three render slots across 34 batches of three synthetic choices. It interrupts each reply at the first audible frame, injects a stale mark, erases the take and checks for late output. The speech probe sends two Flite voices saying “go home” and “stay on air” in paced 8 kHz mu-law frames. It measures from the last active input frame to the first audible reply and checks which sound follows the original taps. It counts misses separately and excludes one initial trial. Both probes use a silent stand-in for narration. The concurrent speech run shares one Vosk model and a three-slot render budget across ten groups of three independent streams. These checks exclude network and handset delays.
+The stress probe shares three render slots across 34 batches of three synthetic choices. It interrupts each reply at the first audible frame, injects a stale mark, erases the take and checks for late output. The speech probe sends two Flite voices saying “go home” and “stay on air” in paced 8 kHz mu-law frames. It measures from the last active input frame to the first audible reply and checks which sound follows the original taps. It counts misses separately and excludes one initial trial. Both probes use a silent stand-in for narration. The concurrent speech run shares one listener and a three-slot render budget across ten groups of three independent streams. These checks exclude network and handset delays.
 
-#### Local reference run
+The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
+
+#### Phase 45 results
+
+Run `python seat_speech_timing.py --suite` with installed models to repeat the test. The latest local run resolved **120/120** choices with zero retries. All 120 started playing the caller’s tap in under a second. The slowest response took 741 ms.
+
+| Group | Streams | Under 1 second | Median | 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| First | 1 | 30/30 | 501.5 ms | 641 ms |
+| Concurrent | 3 | 30/30 | 505.5 ms | 677 ms |
+| Repeat | 1 | 30/30 | 448 ms | 604 ms |
+| Final | 1 | 30/30 | 437.5 ms | 585 ms |
+| Overall | | 120/120 | 464 ms | 645 ms |
+
+Model loading took 2.52–3.51 seconds. The four excluded first turns took 699, 482, 522 and 424 ms after loading. An earlier revision resolved all 120 but missed the one-second goal twice (1,110 and 1,210 ms). The final revision picks up pending input immediately and starts provisional recognition earlier. The endpoint and retry deadline stayed the same. These results apply to the four synthetic samples on this machine. Test noisy speech, human corrections and actual telephone playback separately.
+
+A separate 102-choice stress run measured 16.3 ms at the 95th percentile from a known choice to the first audible tap and 1 ms from interruption to a local clear. The keypad probe resolved 30/30 warm choices under one second. Neither figure includes speech recognition.
+
+#### Phase 44 baseline
 
 | Probe | Result | Median | 95th percentile |
 | --- | --- | ---: | ---: |

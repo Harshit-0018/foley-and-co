@@ -46,6 +46,48 @@ def alternate_choice(model, pcm):
     return first
 
 
+ENDINGS = ('go home', 'stay on air', 'home', 'stay')
+REFUSALS = ('do not go home', 'do not stay')
+
+
+class SeatDecoder:
+    """One provisional result per utterance. Only reuse an exact audio match."""
+    SHORT_LIMIT = 54_400  # 1.7 seconds at 16 kHz, signed 16-bit
+
+    def __init__(self, model, short_model=None):
+        self.model = model
+        self.open = PartialTranscript(short_model or model)
+        self.expected = self.result = None
+        self.attempted = False
+        self.latest = None
+
+    def advance(self, pcm, complete):
+        if self.expected is not None:
+            if self.expected.startswith(pcm):
+                return
+            # A breath, correction or continued speech invalidates the prediction.
+            self.expected = self.result = None
+            self.open = PartialTranscript(self.model)
+        if len(pcm) > self.SHORT_LIMIT and self.open.model is not self.model:
+            self.open = PartialTranscript(self.model)
+        if complete and not self.attempted:
+            self.attempted = True
+            raw = self.open.feed(pcm, final=True)
+            narrow = recognize_choice(self.model, bytes(6400)+pcm+bytes(9600), ENDINGS+REFUSALS)
+            self.result = raw, narrow
+            self.expected = pcm
+        else:
+            self.open.feed(pcm)
+
+    def finish(self, pcm):
+        if self.expected == pcm:
+            return self.result
+        decoder = self.open
+        if self.expected is not None or (len(pcm)>self.SHORT_LIMIT and decoder.model is not self.model):
+            decoder = PartialTranscript(self.model)
+        return decoder.feed(pcm, final=True), None
+
+
 def seat_voice(call, listener, audio):
     """Only reversible choices use constrained recognition. No speech starts capture."""
     started = time.monotonic()
@@ -53,16 +95,19 @@ def seat_voice(call, listener, audio):
     if previous_topic:
         call.seat = replace(call.seat, pending_topic='')
     pcm = audioop.ratecv(audio, 2, 1, RATE, 16000, None)[0]
-    choices = ('go home', 'stay on air', 'home', 'stay') if call.cue else ('borrow', 'borrow yours')
+    choices = ENDINGS if call.cue else ('borrow', 'borrow yours')
     try:
         decoder = getattr(call, 'partial_transcript', None)
         call.partial_transcript = None
-        raw = decoder.feed(pcm, final=True) if decoder else listener.transcribe(base64.b64encode(pcm).decode())
+        if decoder:
+            raw, narrow = decoder.finish(pcm)
+        else:
+            raw, narrow = listener.transcribe(base64.b64encode(pcm).decode()), None
         text = raw.lower().strip(' .!,')
         if isinstance(listener, Listener):
-            negatives = ('do not go home', 'do not stay') if call.cue else ('do not borrow',)
-            padded = bytes(6400) + pcm + bytes(9600)
-            narrow = recognize_choice(listener.model, padded, choices + negatives)
+            negatives = REFUSALS if call.cue else ('do not borrow',)
+            if narrow is None or not call.cue:
+                narrow = recognize_choice(listener.model, bytes(6400)+pcm+bytes(9600), choices+negatives)
             if not narrow and call.cue and text == 'no known' and len(pcm) < 48000:
                 # Shift the frame boundary, keeping the same refusal grammar and threshold.
                 narrow = recognize_choice(listener.model, bytes(3360)+pcm+bytes(6400), choices + negatives)
@@ -155,19 +200,35 @@ class SeatStream(RehearsalStream):
         self.hinted = False
         self.erased = False
 
-    def progress(self, frames):
-        # At most one active feed per call. Skip busy snapshots, since the
-        # decoder consumes the missing suffix on its next pass.
+    def progress(self, frames, remaining=0):
+        # Only the event loop touches latest. Coalesce updates during a slow
+        # feed so the worker can catch up immediately without an audio backlog.
+        if self.partial is None:
+            short = getattr(self.listener,'short_model',None) if self.call.cue else None
+            self.partial = SeatDecoder(self.listener.model, short)
+        decoder = self.partial
+        decoder.latest = (b''.join(frames), remaining)
         if self.feeding and not self.feeding.done():
             return
-        if self.partial is None:
-            self.partial = PartialTranscript(self.listener.model)
-        decoder = self.partial
-        pcm = audioop.ratecv(b''.join(frames),2,1,RATE,16000,None)[0]
 
         async def feed():
             try:
-                await self.run_native(decoder.feed, pcm)
+                while decoder.latest is not None:
+                    audio, padding = decoder.latest
+                    decoder.latest = None
+                    # Only speculate over digital silence. Never send the
+                    # provisional result to the renderer or story state.
+                    predict = bool(self.call.cue and padding and not decoder.attempted
+                                   and len(audio)+padding*320 <= 32000
+                                   and audio.endswith(bytes(3*320)))
+                    if predict:
+                        audio += bytes(padding*320)
+                    pcm = audioop.ratecv(audio,2,1,RATE,16000,None)[0]
+                    if decoder.expected is not None and decoder.expected.startswith(pcm):
+                        continue
+                    if not predict and decoder.expected is None and len(pcm)<decoder.open.offset+4000:
+                        continue
+                    await self.run_native(decoder.advance, pcm, predict)
             except (OSError, RuntimeError, ValueError):
                 if self.partial is decoder:
                     self.partial = None

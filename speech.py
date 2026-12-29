@@ -34,7 +34,7 @@ def install():
         (Path(tmp)/NAME).rename(MODEL)
 
 
-def seat_model(vosk):
+def seat_model(vosk, *, short=False):
     """Limit decoder search on the bundled English model without editing the cache."""
     if MODEL.name != NAME:
         return None
@@ -44,8 +44,9 @@ def seat_model(vosk):
             shutil.copytree(MODEL/'conf', root/'conf')
             config = root/'conf'/'model.conf'
             text = config.read_text()
-            for old,new in (('min-active=200','min-active=60'),
-                            ('max-active=3000','max-active=800'), ('beam=10.0','beam=8.0')):
+            minimum, maximum, beam = (10,65,6.0) if short else (60,800,8.0)
+            for old,new in (('min-active=200',f'min-active={minimum}'),
+                            ('max-active=3000',f'max-active={maximum}'), ('beam=10.0',f'beam={beam}')):
                 if '--'+old not in text.splitlines():
                     return None
                 text = text.replace('--'+old, '--'+new)
@@ -62,6 +63,10 @@ class Listener:
         import vosk
         vosk.SetLogLevel(-1)
         self.model = (seat_model(vosk) if seat else None) or vosk.Model(str(MODEL))
+
+        # Both use the full vocabulary. Keep the wider search for sentences
+        # and for the independent constrained choice and refusal pass.
+        self.short_model = (seat_model(vosk, short=True) if seat else None) or self.model
 
     def transcribe(self, payload):
         if not isinstance(payload,str) or len(payload)>512000:
