@@ -8,7 +8,7 @@ from phone_gateway import build_gateway
 from inbound_slots import InboundLine
 from rehearsal_stream import RehearsalStream
 from studio import Call, LINE13
-from seat_entry import SeatStream, FIXED
+from seat_entry import SeatStream, FIXED, SCORE, REPAIR
 
 
 @dataclass(frozen=True)
@@ -51,7 +51,7 @@ def load_sessions(*, voice_first=False, seat=False):
     from local_ai import Writer
     from speech import Listener
     from neural_voice import Narrator
-    writer,listener,voice=Writer(),Listener(),Narrator()
+    writer,listener,voice=Writer(),Listener(seat=seat),Narrator()
     # Only precompute published dialogue. No transcript, generated ending or caller
     # recording ever enters this table. Startup finishes before the webhook opens.
     fixed=[PROMPT, GUIDE, KEYS, INTRO, *LINE13.values()]
@@ -61,8 +61,17 @@ def load_sessions(*, voice_first=False, seat=False):
         fixed.extend([row['opening'], row['steady'], consequence(row,'held','dry')])
     ready={line:voice(line) for line in fixed}
     def narrate(line):
-        return ready[line] if line in ready else voice(line)
-    retry=voice('I lost that line. Press three to replay or zero to erase.')
+        if line in ready:
+            return ready[line]
+        if seat:
+            for ending in (SCORE['home'], SCORE['stay']):
+                before, found, after = line.partition(ending)
+                if found:
+                    # Reuse only the public sentence. Neither side is cached here.
+                    return bytes(1600).join(ready[ending] if i == 1 else voice(part.strip())
+                                            for i,part in enumerate((before,found,after)) if part.strip())
+        return voice(line)
+    retry=voice(REPAIR if seat else 'I lost that line. Press three to replay or zero to erase.')
     def session():
         call = Call(voice=narrate, writer=writer)
         adapter = SeatStream(call, listener) if seat else RehearsalStream(call, listener, voice_first=voice_first)

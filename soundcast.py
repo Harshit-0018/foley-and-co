@@ -1,4 +1,5 @@
 """Telephone-rate sound suggestions. Keep the artist in control of the casting."""
+import time
 import json
 import re
 from dataclasses import replace
@@ -34,6 +35,12 @@ def suggest(pcm):
     if edges/count >= 30:
         return 'rain' if count > 42 else 'wire'
     return 'bell' if edges/count >= 10 else 'engine'
+
+
+def cast_lines(role_key, personal):
+    _, role, line = ROLES[role_key]
+    lead = 'Your sound plays ' if personal else 'My studio knocks play '
+    return lead+role+'. '+line, SCORE['ask']+' Five for home. Six to stay.'
 
 
 def seat_turn(call, cue):
@@ -107,7 +114,10 @@ def seat_turn(call, cue):
                 prefix, label = exchange(call.cue, call.source == 'mic', state.beats, end)
                 if call.on_opening:
                     call.on_opening(prefix)
+                started = time.monotonic()
                 call.seat = decide(call, end, reason or state.pending_topic)
+                if hasattr(call, 'turn_stats'):
+                    call.turn_stats['decision_ms'] += round(1000*(time.monotonic()-started))
                 call.custom = StudioScene((*call.custom[:2], SCORE[end]))
                 intro = (state.name+', ' if state.name else '')
                 if call.seat.line:
@@ -125,10 +135,9 @@ def seat_turn(call, cue):
     _, role, line = ROLES[words[1]]
     call.treatment = {'rain':'rain','wire':'sparks','steps':'footsteps'}.get(words[1], 'dry')
     call.director.effect = Director().effect
-    lead = 'Listen. That is '
-    if getattr(call, 'seat_entry', False):
-        lead = 'My studio knocks play ' if call.source == 'studio' else 'Your sound plays '
-    question = SCORE['ask']+' Five for home. Six to stay.'
+    casting, question = cast_lines(words[1], call.source != 'studio')
+    if not getattr(call, 'seat_entry', False):
+        casting = 'Listen. That is '+role+'. '+line
     if getattr(call, 'keypad_only', False):
         question = 'Nell asks if I am coming home. Five for home. Six to stay.'
     beats = pattern(call.cue) if call.source == 'mic' and not call.take_gap else ()
@@ -137,6 +146,6 @@ def seat_turn(call, cue):
     call.seat = Memory(role=words[1], beats=beats, name=call.seat.name,
                        choice=words[2] if len(words)==3 else '', turn=call.seat.turn,
                        generated=call.seat.generated, fallback=call.seat.fallback)
-    call.custom = StudioScene((SCORE['opening'], lead+role+'. '+line,
+    call.custom = StudioScene((SCORE['opening'], casting,
                                SCORE[words[2]] if len(words)==3 else question))
     return call.perform()

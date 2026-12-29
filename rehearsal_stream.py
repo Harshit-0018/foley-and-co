@@ -33,6 +33,8 @@ class RehearsalStream:
         # Local counters only. Never retain caller identities, audio or transcripts.
         self.metrics = dict(turns=0, clears=0, marks=0, stale_marks=0,
                             cancelled=0, timed_out=0, frames=0, missing_samples=0, last_first_frame_ms=None)
+        self.generation = 0
+        self.first_output_timeout = None
         self.turn_timeout = 24
         self.retry_audio = None
 
@@ -46,12 +48,15 @@ class RehearsalStream:
             self.job = None
 
     async def interrupt(self, send):
+        self.generation += 1
+        pending = self.call.pending
+        self.call.pending = None
         busy = self.job is not None and not self.job.done()
         if busy:
             self.metrics['cancelled'] += 1
         await self.abandon()
         await self.cancel()
-        if self.call.pending or busy:
+        if pending or busy:
             self.metrics['clears'] += 1
             await send(self.call.send('clear'))
         self.call.pending = None
@@ -63,8 +68,9 @@ class RehearsalStream:
         # their private future but cannot send frames after a cut or hangup.
         loop = asyncio.get_running_loop()
         ready = loop.create_future()
+        generation = self.generation
         def publish(pcm):
-            if not ready.done():
+            if generation == self.generation and not ready.done():
                 ready.set_result(pcm)
         def announce(pcm):
             if not loop.is_closed():
@@ -74,7 +80,12 @@ class RehearsalStream:
                 (self.voice_turn or respond, draft, self.listener, audio))
         job = asyncio.create_task(self.run_native(*args))
         try:
-            done, _ = await asyncio.wait((job,ready),return_when=asyncio.FIRST_COMPLETED)
+            wait = self.first_output_timeout if self.retry_audio else None
+            if wait is not None:
+                wait = max(0, wait - (time.monotonic()-began))
+            done, _ = await asyncio.wait((job,ready),timeout=wait,return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                raise TimeoutError
             if job in done:
                 return job.result(), began
             pcm = ready.result()
@@ -98,6 +109,7 @@ class RehearsalStream:
                 draft.on_opening = None
 
     async def answer(self, audio, send, render=None):
+        generation = self.generation
         began = time.monotonic()
         # Cancelled CPU jobs can finish privately but cannot revive an old turn.
         draft = copy.copy(self.call)
@@ -116,6 +128,8 @@ class RehearsalStream:
                     action = draft.say if method == 'say' else draft.perform
                     events = await self.run_native(action, arg)
         except (ValueError, RuntimeError, OSError, TimeoutError, TypeError, IndexError, KeyError) as error:
+            if generation != self.generation:
+                return
             if self.playback:
                 await self.cancel()
                 await send(self.call.send('clear'))
@@ -130,10 +144,15 @@ class RehearsalStream:
             else:
                 self.call.state = 'ready'
             return
-        self.call.__dict__.update(draft.__dict__)
+        if self.generation != generation:
+            return
+        self.commit(draft)
         if getattr(self.call.voice, "__self__", None) is draft:
             self.call.voice = self.call.narrate
         self.playback = asyncio.create_task(self.play(events,send,began))
+
+    def commit(self, draft):
+        self.call.__dict__.update(draft.__dict__)
 
     async def cancel(self):
         if self.playback:
@@ -145,13 +164,17 @@ class RehearsalStream:
             self.playback = None
 
     async def play(self, events, send, began=None):
+        generation = self.generation
         due = time.monotonic()
         for item in events:
             if item['event'] == 'media':
                 await asyncio.sleep(max(0, due-time.monotonic()))
-                due = max(due + FRAME / RATE, time.monotonic() + .010)
+            if self.generation != generation:
+                return
             await send(item)
             if item['event']=='media':
+                # Pace from the completed write, even after transport backpressure.
+                due = max(due + FRAME / RATE, time.monotonic() + .015)
                 self.metrics['frames'] += 1
                 if began is not None:
                     self.metrics['last_first_frame_ms'] = round((time.monotonic()-began)*1000)
@@ -219,6 +242,7 @@ class RehearsalStream:
                                 if kind == 'interrupt':
                                     await self.interrupt(send)
                                 else:
+                                    self.metrics['endpoint_ms'] = self.window.endpoint_ms
                                     self.job = asyncio.create_task(self.answer(audio,send))
                         continue
                     if gap:

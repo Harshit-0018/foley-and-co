@@ -11,7 +11,7 @@ from test_studio import start
 
 
 def check():
-    listener = Listener()
+    listener = Listener(seat=True)
     for voice in ('slt', 'rms'):
         call = Call(lambda _:bytes(320))
         SeatStream(call, listener)

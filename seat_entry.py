@@ -2,13 +2,14 @@
 import asyncio
 import audioop
 import base64
+import time
 from dataclasses import replace
 from seat_dialogue import NEGATIVE, UNCERTAIN, interpret, normalize, CLARIFY, IMAGES, INTENT
 from contextlib import aclosing
 
 from rehearsal_stream import RehearsalStream
-from soundcast import SCORE, seat_turn, suggest
-from speech import Listener, recognize_choice
+from soundcast import SCORE, cast_lines, seat_turn, suggest
+from speech import Listener, PartialTranscript, recognize_choice
 from studio import RATE
 
 WELCOME = 'Felix here, your AI director. Nell is holding my train. I process speech live.'
@@ -18,7 +19,8 @@ CHOICE = 'Should I go home or stay on air? Say home or stay. Five for home, six 
 RETRY = 'I missed the taps. Press one to record again, or two for studio knocks.'
 ERASED = 'Take erased. Listening off. Press two for studio knocks, or pound to listen again.'
 GOODBYE = 'The train is leaving. Thanks for stopping by the studio.'
-FIXED = (WELCOME, OPTIONS, OFFER, CHOICE, RETRY, ERASED, GOODBYE)
+REPAIR = 'I lost that line. Try again or press zero to erase.'
+FIXED = (*cast_lines('steps', False), CLARIFY, SCORE['opening'], SCORE['home'], SCORE['stay'], WELCOME, OPTIONS, OFFER, CHOICE, RETRY, ERASED, GOODBYE)
 
 
 def cast(call, borrowed=False):
@@ -46,17 +48,24 @@ def alternate_choice(model, pcm):
 
 def seat_voice(call, listener, audio):
     """Only reversible choices use constrained recognition. No speech starts capture."""
+    started = time.monotonic()
     previous_topic = call.seat.pending_topic
     if previous_topic:
         call.seat = replace(call.seat, pending_topic='')
     pcm = audioop.ratecv(audio, 2, 1, RATE, 16000, None)[0]
     choices = ('go home', 'stay on air', 'home', 'stay') if call.cue else ('borrow', 'borrow yours')
     try:
-        text = listener.transcribe(base64.b64encode(pcm).decode()).lower().strip(' .!,')
+        decoder = getattr(call, 'partial_transcript', None)
+        call.partial_transcript = None
+        raw = decoder.feed(pcm, final=True) if decoder else listener.transcribe(base64.b64encode(pcm).decode())
+        text = raw.lower().strip(' .!,')
         if isinstance(listener, Listener):
             negatives = ('do not go home', 'do not stay') if call.cue else ('do not borrow',)
             padded = bytes(6400) + pcm + bytes(9600)
             narrow = recognize_choice(listener.model, padded, choices + negatives)
+            if not narrow and call.cue and text == 'no known' and len(pcm) < 48000:
+                # Shift the frame boundary, keeping the same refusal grammar and threshold.
+                narrow = recognize_choice(listener.model, bytes(3360)+pcm+bytes(6400), choices + negatives)
             if not narrow and call.cue and len(pcm) <= 80000 and len(text.split()) <= 6:
                 aliases = ('take the train', 'catch the train', 'keep broadcasting',
                            'i think you should go home', 'i think you should stay')
@@ -86,6 +95,9 @@ def seat_voice(call, listener, audio):
                     text = narrow
     except (ValueError, OSError, RuntimeError):
         text = ''
+    finally:
+        if hasattr(call, 'turn_stats'):
+            call.turn_stats['recognition_finish_ms'] = round(1000*(time.monotonic()-started))
     if text in ('borrow', 'borrow yours', 'borrow knocks', 'studio knocks', 'use yours'):
         if not call.cue:
             return cast(call, borrowed=True)
@@ -129,6 +141,12 @@ class SeatStream(RehearsalStream):
     def __init__(self, call, listener):
         super().__init__(call, listener)
         self.window.phrase_grace = True
+        self.first_output_timeout = 1.55
+        self.partial = self.feeding = None
+        self.unconfirmed = None
+        self.sent_at = None
+        if isinstance(listener, Listener):
+            self.window.on_progress = self.progress
         self.call.welcome = WELCOME
         self.call.seat_entry = True
         self.voice_turn = seat_voice
@@ -137,6 +155,51 @@ class SeatStream(RehearsalStream):
         self.hinted = False
         self.erased = False
 
+    def progress(self, frames):
+        # At most one active feed per call. Skip busy snapshots, since the
+        # decoder consumes the missing suffix on its next pass.
+        if self.feeding and not self.feeding.done():
+            return
+        if self.partial is None:
+            self.partial = PartialTranscript(self.listener.model)
+        decoder = self.partial
+        pcm = audioop.ratecv(b''.join(frames),2,1,RATE,16000,None)[0]
+
+        async def feed():
+            try:
+                await self.run_native(decoder.feed, pcm)
+            except (OSError, RuntimeError, ValueError):
+                if self.partial is decoder:
+                    self.partial = None
+
+        self.feeding = asyncio.create_task(feed())
+
+    async def render_voice(self, draft, audio, send, began, seat_cue=None):
+        draft.turn_stats = dict(recognition_finish_ms=0, decision_ms=0, narration_ms=0)
+        if self.feeding:
+            try:
+                async with asyncio.timeout(self.first_output_timeout):
+                    await self.feeding
+                draft.partial_transcript = self.partial
+            finally:
+                self.partial = self.feeding = None
+        return await super().render_voice(draft, audio, send, began, seat_cue)
+
+    def commit(self, draft):
+        # Keep one snapshot until the matching acknowledgement. A cut before
+        # that point must not teach Felix an unheard answer.
+        c = self.call
+        if draft.pending and c.seat.role and (draft.seat != c.seat or draft.dialogue.turns != c.dialogue.turns):
+            self.unconfirmed = (c.seat, c.custom, c.dialogue, c.info, c._audio)
+        self.metrics.update(draft.__dict__.pop('turn_stats', {}))
+        super().commit(draft)
+
+    async def play(self, events, send, began=None):
+        generation = self.generation
+        await super().play(events, send, began)
+        if generation == self.generation and events and events[-1]['event']=='mark':
+            self.sent_at = time.monotonic()
+
     def accepts_key(self, digit):
         return digit == '0' or (self.disclosed and digit in '123567*#')
 
@@ -144,6 +207,10 @@ class SeatStream(RehearsalStream):
         c = self.call
         event = msg['event']
         if event == 'mark' and c.pending and msg['mark']['name'] == c.pending:
+            self.unconfirmed = None
+            if self.sent_at is not None:
+                self.metrics['mark_return_ms'] = round(1000*(time.monotonic()-self.sent_at))
+                self.sent_at = None
             if c.seat.mark == c.pending:
                 c.seat = replace(c.seat, heard=True)
             events = c.handle(msg)
@@ -207,6 +274,14 @@ class SeatStream(RehearsalStream):
     async def interrupt(self, send):
         self.deadline = None
         self.hinted = False
+        self.sent_at = None
+        if self.unconfirmed:
+            c = self.call
+            c.seat, c.custom, c.dialogue, c.info, c._audio = self.unconfirmed
+            self.unconfirmed = None
+        if self.feeding:
+            self.feeding.cancel()
+        self.partial = self.feeding = None
         await super().interrupt(send)
 
     async def timed_input(self, source, send):
@@ -251,6 +326,10 @@ class SeatStream(RehearsalStream):
             async with aclosing(self.timed_input(incoming, send)) as messages:
                 await super().run(messages, send)
         finally:
+            if self.feeding:
+                self.feeding.cancel()
+                await asyncio.gather(self.feeding,return_exceptions=True)
+            self.unconfirmed = self.partial = self.feeding = self.sent_at = None
             self.deadline = None
             self.disclosed = False
             self.window.floor = 100

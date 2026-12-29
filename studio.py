@@ -1,4 +1,5 @@
 """Offline radio rehearsal. Only synthetic speech is cached."""
+import time
 import json
 from pathlib import Path
 import audioop
@@ -92,7 +93,10 @@ class Call:
     def narrate(self, line):
         if line not in self._audio:
             try:
+                started = time.monotonic()
                 self._audio[line] = self.engine(line)
+                if hasattr(self, 'turn_stats'):
+                    self.turn_stats['narration_ms'] += round(1000*(time.monotonic()-started))
             except (ValueError, RuntimeError, OSError):
                 return speak.__wrapped__(line)
             if len(self._audio) > 20:

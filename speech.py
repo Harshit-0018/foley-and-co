@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import urllib.request
 import zipfile
@@ -33,26 +34,42 @@ def install():
         (Path(tmp)/NAME).rename(MODEL)
 
 
+def seat_model(vosk):
+    """Limit decoder search on the bundled English model without editing the cache."""
+    if MODEL.name != NAME:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        try:
+            shutil.copytree(MODEL/'conf', root/'conf')
+            config = root/'conf'/'model.conf'
+            text = config.read_text()
+            for old,new in (('min-active=200','min-active=60'),
+                            ('max-active=3000','max-active=800'), ('beam=10.0','beam=8.0')):
+                if '--'+old not in text.splitlines():
+                    return None
+                text = text.replace('--'+old, '--'+new)
+            config.write_text(text)
+            for name in ('am','graph','ivector'):
+                (root/name).symlink_to((MODEL/name).resolve(), target_is_directory=True)
+        except OSError:
+            return None
+        return vosk.Model(tmp)
+
+
 class Listener:
-    def __init__(self):
+    def __init__(self, *, seat=False):
         import vosk
         vosk.SetLogLevel(-1)
-        self.model = vosk.Model(str(MODEL))
+        self.model = (seat_model(vosk) if seat else None) or vosk.Model(str(MODEL))
 
     def transcribe(self, payload):
-        from vosk import KaldiRecognizer
         if not isinstance(payload,str) or len(payload)>512000:
             raise ValueError('Speech must be at most twelve seconds')
         pcm = base64.b64decode(payload,validate=True)
         if len(pcm)%2:
             raise ValueError('Invalid PCM')
-        recognizer = KaldiRecognizer(self.model,16000)
-        words = []
-        for pos in range(0,len(pcm),4000):
-            if recognizer.AcceptWaveform(pcm[pos:pos+4000]):
-                words.append(json.loads(recognizer.Result())['text'])
-        words.append(json.loads(recognizer.FinalResult())['text'])
-        return ' '.join(words).strip()[:240]
+        return PartialTranscript(self.model).feed(pcm, final=True)
 
 
 def recognize_choice(model, pcm, choices, *, threshold=.72):
@@ -69,6 +86,29 @@ def recognize_choice(model, pcm, choices, *, threshold=.72):
     if text in choices and words and min(w['conf'] for w in words)>=threshold:
         return text
     return ''
+
+
+class PartialTranscript:
+    """One utterance, one native decoder. Only feed complete 125 ms chunks early."""
+    def __init__(self, model):
+        self.model = model
+        self.decoder = None
+        self.offset = 0
+        self.words = []
+
+    def feed(self, pcm, final=False):
+        if self.decoder is None:
+            from vosk import KaldiRecognizer
+            self.decoder = KaldiRecognizer(self.model,16000)
+        limit = len(pcm) if final else len(pcm)//4000*4000
+        while self.offset < limit:
+            end = min(self.offset+4000,limit)
+            if self.decoder.AcceptWaveform(pcm[self.offset:end]):
+                self.words.append(json.loads(self.decoder.Result())['text'])
+            self.offset = end
+        if final:
+            self.words.append(json.loads(self.decoder.FinalResult())['text'])
+            return ' '.join(self.words).strip()[:240]
 
 
 if __name__ == '__main__':

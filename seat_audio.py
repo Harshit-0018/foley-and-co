@@ -33,23 +33,40 @@ def pattern(pcm):
     return ()
 
 
+def _hit(bell):
+    """Precompute only the two public effects. Keep caller intervals local."""
+    size = 2560 if bell else 560
+    pcm = bytearray(size*2)
+    levels = []
+    for i in range(size):
+        t = i/RATE
+        w = math.tau*t
+        if bell:
+            x = math.sin(w*830)+.38*math.sin(w*1723)+.17*math.sin(w*2470)
+        else:
+            x = math.sin(w*460)+.46*math.sin(w*1980)+.26*math.sin(w*960)
+        v = .45*x*math.exp(-(11 if bell else 61)*t)*min(1, i/10)
+        levels.append(v)
+        pack_into('<h', pcm, 2*i, round(v*32768))
+    return bytes(pcm), tuple(levels)
+
+
+BELL, CLICK = _hit(True), _hit(False)
+
+
 def synth(ticks, end):
     """Leave a quiet gap before the next attack, even on close double taps."""
-    bell = end == 'home'
+    pcm, levels = BELL if end == 'home' else CLICK
     out = bytearray((ticks[-1]*80+2880)*2)
     for j, beat in enumerate(ticks):
-        size = 2560 if bell else 560
+        size = len(levels)
         if j+1 < len(ticks):
             size = min(size, (ticks[j+1]-beat)*80-480)
-        for i in range(size):
-            t = i/RATE
-            w = math.tau*t
-            if bell:
-                x = math.sin(w*830)+.38*math.sin(w*1723)+.17*math.sin(w*2470)
-            else:
-                x = math.sin(w*460)+.46*math.sin(w*1980)+.26*math.sin(w*960)
-            v = .45*x*math.exp(-(11 if bell else 61)*t)*min(1, i/10, (size-i)/64)
-            pack_into('<h', out, 2*(beat*80+i), round(v*32768))
+        offset = beat*160
+        out[offset:offset+2*size] = pcm[:2*size]
+        # Only the final 8 ms depend on how close the next tap is.
+        for i in range(size-64,size):
+            pack_into('<h', out, offset+2*i, round(levels[i]*((size-i)/64)*32768))
     return bytes(out)
 
 

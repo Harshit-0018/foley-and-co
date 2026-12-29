@@ -62,6 +62,41 @@ Ask “Why?” to hear the current reflection. “Call me Mira” sets a session
 
 For synthetic tests, inspect `call.seat.source` for `generated`, `fallback` or `authored` (a plain choice). The writer has a 1.4 second inference budget. Under load a late native worker can finish privately while newer calls use the fallback. A busy or missing writer, unrecognized theme, invalid result or deadline uses an authored response. The deadline excludes recognition, synthesis and transport. The session keeps counts, a decision number and an acknowledgement flag. Only the matching playback mark confirms completion of the decision response. A mark cannot prove a human listened. Zero or disconnect clears this memory. Keep names, reasons and session state out of logs.
 
+### Response time and interruptions
+
+The Seat adapter starts local Vosk recognition while the caller speaks. Each turn has one decoder and at most one background feed. A busy decoder catches up from the next snapshot. The last pass consumes the remaining samples, then the existing choice and refusal checks run. The bundled English model uses a narrower search in a temporary directory. The shared model files stay intact. A custom layout or a system without directory symlinks uses the usual decoder.
+
+After 420 ms of quiet (580 ms for longer phrases), the configured Seat line allows 1.55 seconds for the first audio from speech or an ending choice. If the worker misses that deadline, Felix plays a prepared retry prompt. The overall render limit remains 24 seconds. Hearing the first tap does not mean all narration has finished. Cutting off a decision before its playback mark restores the previous choice. A late mark cannot confirm a cancelled reply. The initial cast stays available so callers can interrupt the question to choose an ending.
+
+Run these separately on an idle machine. The speech probe needs the installed Vosk model and FFmpeg with Flite.
+
+```sh
+python -m unittest test_phase44
+python seat_stress_check.py
+python seat_speech_timing.py
+python seat_speech_timing.py --concurrent
+```
+
+The stress probe shares three render slots across 34 batches of three synthetic choices. It interrupts each reply at the first audible frame, injects a stale mark, erases the take and checks for late output. The speech probe sends two Flite voices saying “go home” and “stay on air” in paced 8 kHz mu-law frames. It measures from the last active input frame to the first audible reply and checks which sound follows the original taps. It counts misses separately and excludes one initial trial. Both probes use a silent stand-in for narration. The concurrent speech run shares one Vosk model and a three-slot render budget across ten groups of three independent streams. These checks exclude network and handset delays.
+
+#### Local reference run
+
+| Probe | Result | Median | 95th percentile |
+| --- | --- | ---: | ---: |
+| Last active speech frame to first audible tap | 30/30 warm choices correct, 24 under one second | 704 ms | 1,251 ms |
+| Three simultaneous speech streams to first audible tap | 30/30 warm choices correct, 30 under one second | 753.5 ms | 922 ms |
+| Single caller repeat | 28/30 correct, 24 under one second, two retries | 768 ms | 1,456 ms |
+| Single caller with recognition timing instrumentation | 30/30 correct, 26 under one second | 735 ms | 1,100 ms |
+| Keypad choice to first audible tap | 30/30 warm choices under one second | 1.6 ms | 2.7 ms |
+| Three concurrent choices to first audible tap | 102/102 interrupted and erased | 9.0 ms | 22.3 ms |
+| Interruption request to local clear | 102/102 cleared | 0.3 ms | 1.7 ms |
+
+The four speech runs resolved 118/120 warm choices. Percentiles include successful replies only. The repeat run failed its all-choices assertion when two “stay on air” turns reached the deadline. Both produced the repair signal. The harness uses silence in place of the spoken retry. The next instrumented run passed without changing the deadline. This variability rules out a one-second guarantee.
+
+Before the effect optimization, a preliminary run during other test activity resolved 28 of 30 warm speech turns. Two turns produced no audible choice. The isolated run above followed the sound rendering optimization and used the same four speech samples. Machine load and the code both changed. The difference cannot be attributed to either alone. The samples cover two phrases in two synthetic voices. A real caller test still needs a quiet room, background noise, varied voices, interruptions, and separate timestamps for the first cue and the first spoken word.
+
+Session counters report endpoint silence (`endpoint_ms`), final recognition and choice checking (`recognition_finish_ms`), decision writing (`decision_ms`), synthesis on cache misses (`narration_ms`) and time from sending a mark to its return (`mark_return_ms`). Work overlaps playback, so these times should not be added together.
+
 ### Audio and privacy
 
 The stream may deliver frames from connection time. Before the initial acknowledgement, the gateway validates framing and the adapter discards audio. It ignores early recording keys. After the notice, live speech detection uses a temporary audio window and local recognition. **Only keypad 1 starts a take.** Speech, background noise and story choices cannot start one. Borrowing avoids creating a personal take. It does not disable live speech processing.

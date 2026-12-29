@@ -12,6 +12,8 @@ In the [offline phone rehearsal](PHONE.md#the-last-seat-by-phone), Felix introdu
 
 Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and compare **“Go home because the station can survive without you.”** In the phone rehearsal, Felix can respond to the reason before performing the fixed ending. An unclear decision gets a question. See [how the local writer works](PHONE.md#decisions-and-reasons) for the model and fallback checks.
 
+**[Offline response tests](PHONE.md#response-time-and-interruptions)** — Across four local runs with two synthetic voices, Felix followed 118 of 120 warm choices. Two timed out and triggered a retry. The first audible tap arrived within one second on 104 turns. Among successful choices, the median was 746 ms and the 95th percentile was 1,251 ms. A separate stress test interrupted 102 choices in groups of three. Live phone testing remains on hold.
+
 ## Cast a sound in The Last Seat
 
 Felix has spent eleven years behind a microphone. His sister Nell is holding the last train for him. Will he come home tonight?
@@ -562,7 +564,7 @@ Stop the development server first. With Node 24 installed, run the Python suite 
 python verify.py
 ```
 
-The suite exercises 94 Python tests including 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
+The Python suite covers 120 combinations of genre, cue shape, ending and treatment, 200 synthetic timing and level variations and 500 seeded keypad actions. Integration checks cover eight isolated sessions, invalid socket input and a Node client running the page script against the actual local server. Node simulates browser controls and audio devices.
 
 ### Browser regression
 

@@ -20,10 +20,12 @@ SCENE_REQUESTS = tuple('improvise a ' + name for name in (
 class SpeechWindow:
     def __init__(self, *, phrase_grace=False):
         self.phrase_grace = phrase_grace
+        self.on_progress = None
         self.floor = 100
         self.reset()
 
     def reset(self):
+        self.endpoint_ms = 0
         self.before = deque(maxlen=10)
         self.samples = []
         self.hot = self.quiet = 0
@@ -56,10 +58,13 @@ class SpeechWindow:
                 limit = 29 if self.phrase_grace and voiced >= 45 else 21
                 if self.quiet >= limit or len(self.samples)-self.preroll >= 550:
                     audio = b''.join(self.samples)
+                    self.endpoint_ms = self.quiet*20
                     self.samples = []
                     self.hot = self.quiet = 0
                     self.preroll = 0
                     yield 'utterance',audio
+                elif self.on_progress and len(self.samples)%7 == 0:
+                    self.on_progress(self.samples)
 
 
 def respond(call, listener, audio):
