@@ -3,7 +3,7 @@ import json
 import re
 from dataclasses import replace
 from seat_dialogue import Memory, interpret, decide, normalize, CLARIFY, EXPLAIN
-from sound import knock_onsets
+from seat_audio import pattern, exchange
 from pathlib import Path
 from struct import iter_unpack
 
@@ -91,7 +91,8 @@ def seat_turn(call, cue):
         if question in SCORE['questions']['joke']:
             return call.say(joke)
         if question in SCORE['questions']['sound']:
-            return call.say('You gave me '+ROLES[key][1]+'. '+memory)
+            owner = 'My studio knocks play ' if call.source == 'studio' else 'You gave me '
+            return call.say(owner+ROLES[key][1]+'. '+memory)
         if question in SCORE['questions']['why']:
             ending = next((e for e in ('home','stay') if call.custom[-1] == SCORE[e]), 'ask')
             return call.say(memory+' '+SCORE['feelings'][ending])
@@ -101,12 +102,18 @@ def seat_turn(call, cue):
                 end, reason = decision
                 if not end:
                     return call.say(CLARIFY)
-                call.seat = decide(call, end, reason)
+                if call.defer_render:
+                    return [('seat', cue)]
+                prefix, label = exchange(call.cue, call.source == 'mic', state.beats, end)
+                if call.on_opening:
+                    call.on_opening(prefix)
+                call.seat = decide(call, end, reason or state.pending_topic)
                 call.custom = StudioScene((*call.custom[:2], SCORE[end]))
                 intro = (state.name+', ' if state.name else '')
                 if call.seat.line:
                     intro += call.seat.line+' '
-                return call.say(intro+SCORE[end]+' Your story code is seat '+key+' '+end+'.')
+                line = label+' '+intro+SCORE[end]+' Your story code is seat '+key+' '+end+'.'
+                return call.say(line, prefix=prefix)
     words = cue.split()
     if len(words) not in (2, 3) or words[0] not in ('seat','cast') or words[1] not in ROLES:
         return None
@@ -124,7 +131,9 @@ def seat_turn(call, cue):
     question = SCORE['ask']+' Five for home. Six to stay.'
     if getattr(call, 'keypad_only', False):
         question = 'Nell asks if I am coming home. Five for home. Six to stay.'
-    beats = knock_onsets(call.cue) if call.source == 'mic' and not call.take_gap else ()
+    beats = pattern(call.cue) if call.source == 'mic' and not call.take_gap else ()
+    if call.source == 'mic' and not beats:
+        question = 'I could not count the taps. One to retry, or choose an ending with studio timing. '+question
     call.seat = Memory(role=words[1], beats=beats, name=call.seat.name,
                        choice=words[2] if len(words)==3 else '', turn=call.seat.turn,
                        generated=call.seat.generated, fallback=call.seat.fallback)

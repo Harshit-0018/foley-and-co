@@ -12,6 +12,7 @@ from director import cue_line, Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
 from sound_desk import NOTES, choose, print_effect
 from seat_dialogue import Memory
+from seat_audio import exchange
 from sound import knock_rhythm, profile, transform, trim, measure, reaction, layer_mix
 
 LINE13 = json.loads(Path(__file__).with_name("line13.json").read_text())
@@ -156,17 +157,23 @@ class Call:
         return [self.send('media', media={'payload': p}) for p in packets(pcm)] + [
             self.send('mark', mark={'name': self.pending})]
 
-    def say(self, line):
+    def say(self, line, *, prefix=b''):
         if self.defer_render:
             return [('say', line)]
         self.info = {'lines': [line]}
         voice = speak.__wrapped__ if self.seat.role and self.voice is speak else self.voice
-        return self.play(voice(line))
+        return self.play(prefix+voice(line))
 
     def perform(self, replay=False):
         if self.defer_render:
             return [('perform', replay)]
         pcm, self.info = compose(self.director, self.cue, self.voice, self.custom, self.layers, self.rhythm, self.treatment)
+        if self.seat.choice and isinstance(self.custom, tuple):
+            from soundcast import SCORE
+            if self.custom[0] == SCORE['opening'] and self.custom[-1] == SCORE[self.seat.choice]:
+                pair, label = exchange(self.cue, self.source == 'mic', self.seat.beats, self.seat.choice)
+                voice = speak.__wrapped__ if self.voice is speak else self.voice
+                pcm += bytes(2880)+pair+voice(label)
         if self.rhythm_endings:
             self.info['treatment'] = self.treatment
         if self.rhythm:

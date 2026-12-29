@@ -1,3 +1,4 @@
+import {answer} from './answer.mjs'
 import {speak} from './voice.mjs'
 import {mix,script,slots,rate} from './episode.mjs'
 import {wav} from './recording.js'
@@ -17,16 +18,18 @@ async function voice(){
  }
  throw Error('Voice download failed. Check your connection and retry.')
 }
-self.onmessage=async({data:{scene,artist,clips,mode,pronunciation}})=>{
+self.onmessage=async({data:{scene,artist,clips,mode,pronunciation,personal}})=>{
  try{
    const module=await voice()
    const {title,who,lines}=script(scene,artist,clips,pronunciation)
+   const reply=scene.seat&&scene.end?answer(scene.end,personal,clips.lead):null
+   if(reply)lines.splice(lines.indexOf('echo'),0,reply.label)
    const parts=[]
    for(const line of lines){
      postMessage({progress:'Scoring sound '+(parts.length+1)+' of '+lines.length})
      parts.push(slots.includes(line)||line==='echo'?line:await speak(module,line))
    }
-   const track=mix(parts,clips,mode)
+   const track=mix(parts,clips,mode,reply)
    const filename=(title+' by '+who).toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.wav'
    postMessage({blob:wav(track,rate),filename,title,who,duration:track.length/rate})
  }catch(e){

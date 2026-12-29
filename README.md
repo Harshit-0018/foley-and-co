@@ -16,6 +16,8 @@ Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and 
 
 Felix has spent eleven years behind a microphone. His sister Nell is holding the last train for him. Will he come home tonight?
 
+**Try a rhythm Nell can answer.** Record two quick taps, wait half a second, then tap once more. Choose **Go home** to hear your sound followed by the platform bell. Switch to **Stay on air** and listen for the same pause in the transmitter clicks. Replay or render the WAV to hear it again. The updated rehearsal runs from the repository with `python serve_demo.py`. GitHub Pages may be on an earlier build.
+
 1. Open **Call Felix → Use buttons only**. Record a noise with **Record knocks**, or borrow the studio signal.
 2. Check the suggested role. **Change the sound’s role** lets you cast the same take as a ticket punch, bell, rain, engine, footsteps or a sparking wire. The suggestion uses the duration, gaps and zero crossings of 10 ms frames. You decide what actually made the sound.
 3. Choose **Play The Last Seat** or pick a role to start. Decide between **Go home** and **Stay on air**. Replay for the whole cut. With a recording, use **Before** and **After effect** to audition the current treatment. Original sound leaves the clip unchanged.

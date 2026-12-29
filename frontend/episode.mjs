@@ -1,3 +1,4 @@
+import {exchange} from './answer.mjs'
 import {printEffect} from './soundDesk.mjs'
 
 export const rate=16000
@@ -23,7 +24,7 @@ export function script(scene,artist,clips,pronunciation=""){
 }
 // An isolated signal, a low ambient bed under the opening and a dry reply.
 // Retain the recording even when the director chose a dramatic pause.
-export function mix(parts,clips,mode){
+export function mix(parts,clips,mode,reply){
  const layers=[]
  let at=rate*.22
  function place(samples,gain=1,offset=0){
@@ -40,7 +41,11 @@ export function mix(parts,clips,mode){
    return out
  }
  for(const part of parts){
-   if(part==='echo'){
+   if(part==='echo'&&reply){
+     const pair=cueFrom8k(exchange(clips.lead,reply))
+     place(pair)
+     at+=pair.length+rate*.32
+   }else if(part==='echo'){
      const signal=cue('lead')
      place(signal,.55)
      place(signal,.22,.32)

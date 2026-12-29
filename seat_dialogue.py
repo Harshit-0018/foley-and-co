@@ -11,6 +11,7 @@ class Memory:
     turn: int = 0
     choice: str = ''
     reason: str = ''
+    pending_topic: str = ''
     line: str = ''
     source: str = ''
     mark: str = ''
@@ -146,7 +147,7 @@ def decide(call, choice, reason):
         else:
             line = ('Eleven years is a long time to keep Nell waiting.' if choice == 'home'
                     else 'I still feel responsible for every ear on this frequency.')
-    return replace(memory, choice=choice, reason=reason, line=line, source=source,
+    return replace(memory, pending_topic='', choice=choice, reason=reason, line=line, source=source,
                    turn=memory.turn+1, heard=False, mark=str(call.serial+1),
                    generated=memory.generated+(source=='generated'),
                    fallback=memory.fallback+(source=='fallback'))

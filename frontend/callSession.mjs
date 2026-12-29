@@ -1,3 +1,4 @@
+import {answer,exchange} from './answer.mjs'
 import {parts,seat,suggest,restoreSeat,seatAside} from './seat.mjs'
 import {cover,editionFile} from './pressing.mjs'
 import {reading,takeNote} from './takeNotes.mjs'
@@ -95,7 +96,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    try{
      const lead=take?.natural||await studioSignal(request.signal)
      if(!current())return
-     const w=renderer=new Worker('episode-worker.js?v=3')
+     const w=renderer=new Worker('episode-worker.js?v=4')
      w.onmessage=({data})=>{
        if(!current()||w!==renderer)return
        if(data.progress)return show({rendering:data.progress})
@@ -106,7 +107,7 @@ export function createCall(ctx,scenes,index,update,hangup){
        idle(data.title+' is ready. Listen below or save the WAV.')
      }
      w.onerror=()=>fail('Voice engine unavailable. Please retry.')
-     w.postMessage({scene:lastScene,pronunciation,artist:artist||story.artist,clips:{...sounds,lead},mode})
+     w.postMessage({scene:lastScene,pronunciation,artist:artist||story.artist,clips:{...sounds,lead},personal:!!take,mode})
    }catch{fail('Could not start production. Please retry.')}
  }
  function stopMic(){
@@ -365,7 +366,7 @@ export function createCall(ctx,scenes,index,update,hangup){
    }
    return out
  }
- async function performScene(scene){
+ async function performScene(scene,decision=false){
    const n=cut()
    show({status:scene.engine,line:scene.opening,notice:'',listening:false})
    const request=loading=new AbortController()
@@ -392,6 +393,14 @@ export function createCall(ctx,scenes,index,update,hangup){
        buffer=ctx.createBuffer(1,track.length,8000)
        buffer.copyToChannel(track,0)
      }else buffer=primary
+     let reply
+     if(scene.seat&&scene.end){
+       const lead=take?.natural||samples
+       reply=answer(scene.end,!!take,lead)
+       const pair=exchange(lead,reply)
+       buffer=ctx.createBuffer(1,pair.length,8000)
+       buffer.copyToChannel(pair,0)
+     }
      if(narrated){
        buffer=await broadcastTrack(scene,buffer.getChannelData(0),pack)
        if(!valid(n)||request.signal.aborted)return
@@ -407,7 +416,11 @@ export function createCall(ctx,scenes,index,update,hangup){
        node.onended=()=>{
          if(!valid(turn)||source!==node)return
          source=null
-         if(scene.broadcast){
+         if(reply){
+           const line=reply.label+' '+(decision?scene.payoff:scene.line)
+           say(line,null,'reveal')
+           if(!voice||muted)show({line:decision?line:scene.opening+' '+line})
+         }else if(scene.broadcast){
            const notice=scene.engine+(scene.reason?' · '+scene.reason:'')+(narrated&&scene.engine!=='Story desk'?' · AI detail in captions and WAV':'')
            if(voice&&!muted)say(scene.line,null,scene.line.endsWith('?')?'question':'reveal')
            else idle(scene.opening+' '+scene.line)
@@ -420,9 +433,10 @@ export function createCall(ctx,scenes,index,update,hangup){
            show({notice:scene.engine+(scene.reason?' · '+scene.reason:'')+' · Try another take or replay.'})
          }
        }
+       if(reply)show({status:'Nell answers',line:reply.label,notice:'Listen for the original sound, then the reply.'})
        node.start();listen(turn)
      }
-     if(voice&&!muted)say(scene.opening,startCue,'recast')
+     if(!decision&&voice&&!muted)say(scene.opening,startCue,'recast')
      else startCue()
    }catch{if(valid(n)&&!request.signal.aborted)idle('Audio unavailable. '+scene.opening+' '+scene.line)}
  }
@@ -518,7 +532,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      .replace(/^(?:wait|hold on|actually|stop|cut)[, .!]+(?=switch to |play |try |replay|make |go on|change to |record again|after dark|original|turn |take me to |follow the knocks)/i,'')
    show({notice:''})
    if(/^(?:start |play )?(?:the )?last broadcast$/i.test(q))return improvise('', 'start')
-   const aside=seatAside(lastScene,q)
+   const aside=seatAside(lastScene,q,!!take)
    if(aside)return say(aside,null,/laugh|joke|mood/i.test(q)?'joke':'recast')
    const restore=restoreSeat(q)
    const ending=lastScene?.seat&&/^(?:go home|go home please|home|stay|stay on air)$/i.test(q)
@@ -529,8 +543,7 @@ export function createCall(ctx,scenes,index,update,hangup){
      savedScenes.push({scene,mode})
      if(savedScenes.length>5)savedScenes.shift()
      lastScene=scene
-     if(ending)return say(scene.payoff,null,'reveal')
-     return performScene(scene)
+     return performScene(scene,!!ending)
    }
    const note=takeNote(savedScenes,q)
    if(note&&lastScene===savedScenes.at(-1)?.scene)return say(note)

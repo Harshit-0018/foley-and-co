@@ -3,7 +3,7 @@ import asyncio
 import audioop
 import base64
 from dataclasses import replace
-from seat_dialogue import NEGATIVE, UNCERTAIN, interpret, normalize, CLARIFY
+from seat_dialogue import NEGATIVE, UNCERTAIN, interpret, normalize, CLARIFY, IMAGES, INTENT
 from contextlib import aclosing
 
 from rehearsal_stream import RehearsalStream
@@ -28,8 +28,27 @@ def cast(call, borrowed=False):
     return seat_turn(call, 'cast ' + (role or 'steps'))
 
 
+def alternate_choice(model, pcm):
+    """Retry short unclear commands at two rates. Require the same full phrase."""
+    choices = ('go home', 'stay on air', 'stay', 'home', 'do not go home', 'do not stay',
+               'take the train', 'home or stay', 'not', 'no', 'never', 'maybe')
+    first = None
+    for rate in (13120, 19840):
+        sample = audioop.ratecv(pcm, 2, 1, 16000, rate, None)[0]
+        result = recognize_choice(model, bytes(6400)+sample+bytes(9600), choices, threshold=.78)
+        if result not in ('go home', 'stay on air', 'take the train'):
+            return ''
+        if first is not None and result != first:
+            return ''
+        first = result
+    return first
+
+
 def seat_voice(call, listener, audio):
     """Only reversible choices use constrained recognition. No speech starts capture."""
+    previous_topic = call.seat.pending_topic
+    if previous_topic:
+        call.seat = replace(call.seat, pending_topic='')
     pcm = audioop.ratecv(audio, 2, 1, RATE, 16000, None)[0]
     choices = ('go home', 'stay on air', 'home', 'stay') if call.cue else ('borrow', 'borrow yours')
     try:
@@ -42,6 +61,13 @@ def seat_voice(call, listener, audio):
                 aliases = ('take the train', 'catch the train', 'keep broadcasting',
                            'i think you should go home', 'i think you should stay')
                 narrow = recognize_choice(listener.model, pcm, choices + aliases + negatives)
+            # An alternative pronunciation can rescue a short miss. A longer
+            # sentence, a refusal or a question must never be reduced to a guess.
+            if (not narrow and call.cue and 0 < len(text.split()) <= 2 and len(pcm) < 60000
+                    and not INTENT.search(text) and not NEGATIVE.search(text)
+                    and not UNCERTAIN.search(text) and '?' not in text
+                    and text not in ('stop', 'cut', 'replay', 'erase', 'help', 'record', 'borrow')):
+                narrow = alternate_choice(listener.model, pcm)
             if narrow in negatives:
                 return call.say(CLARIFY if call.cue else OFFER)
             if narrow:
@@ -74,6 +100,16 @@ def seat_voice(call, listener, audio):
         return call.say('Press zero to erase this take and turn listening off.')
     if text in ('help', 'record', 'record my sound', 'record ambience'):
         return call.say('One records three seconds. Two borrows. Zero erases. '+CHOICE)
+    decision = interpret(text)
+    if previous_topic and decision and decision[0] and not decision[1]:
+        call.seat = replace(call.seat, pending_topic=previous_topic)
+    if decision is None and ' because ' in text and not NEGATIVE.search(text):
+        words = normalize(text.split(' because ', 1)[1]).split()
+        # Hold one safe keyword for one clarification, never a raw transcript.
+        topic = next((w for w in words if any(w in keys.split() for keys, _, _ in IMAGES)), '')
+        if topic:
+            call.seat = replace(call.seat, pending_topic=topic)
+            return call.say('I heard the part about '+topic+'. '+CLARIFY)
     if not text.startswith(('seat ', 'cast ')) or (text.startswith('cast ') and len(text.split()) == 2):
         events = seat_turn(call, text)
         if events is not None:
@@ -92,6 +128,7 @@ class SeatStream(RehearsalStream):
 
     def __init__(self, call, listener):
         super().__init__(call, listener)
+        self.window.phrase_grace = True
         self.call.welcome = WELCOME
         self.call.seat_entry = True
         self.voice_turn = seat_voice
@@ -124,6 +161,8 @@ class SeatStream(RehearsalStream):
             return events
         if event == 'dtmf':
             key = msg['dtmf']['digit']
+            if c.seat.pending_topic and key not in '56':
+                c.seat = replace(c.seat, pending_topic='')
             self.deadline = None
             self.hinted = False
             if key == '0':

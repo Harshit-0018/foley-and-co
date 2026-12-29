@@ -12,7 +12,7 @@ export default function Casting({view,send,session}){
    {view.take&&<><button onClick={()=>session.current.preview('lead')}>Before</button>
     <button onClick={()=>session.current.preview('treated')}>After effect</button></>}
    {view.seat&&<>
-     <p>Should Felix leave the station?</p>
+     <p>Home for the platform bell, or stay for the transmitter clicks?</p>
      <button className="pick" onClick={()=>send('home')}>Go home</button>
      <button className="pick" onClick={()=>send('stay')}>Stay on air</button>
      <details><summary>Ask Felix about this take</summary>

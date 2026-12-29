@@ -58,7 +58,7 @@ class RehearsalStream:
         self.call.buffer = b''
         self.call.state = 'ready'
 
-    async def render_voice(self, draft, audio, send, began):
+    async def render_voice(self, draft, audio, send, began, seat_cue=None):
         # Only the event loop owns playback. Late worker callbacks can resolve
         # their private future but cannot send frames after a cut or hangup.
         loop = asyncio.get_running_loop()
@@ -70,7 +70,9 @@ class RehearsalStream:
             if not loop.is_closed():
                 loop.call_soon_threadsafe(publish, pcm)
         draft.on_opening = announce
-        job = asyncio.create_task(self.run_native(self.voice_turn or respond,draft,self.listener,audio))
+        args = ((seat_turn, draft, seat_cue) if seat_cue is not None else
+                (self.voice_turn or respond, draft, self.listener, audio))
+        job = asyncio.create_task(self.run_native(*args))
         try:
             done, _ = await asyncio.wait((job,ready),return_when=asyncio.FIRST_COMPLETED)
             if job in done:
@@ -106,8 +108,9 @@ class RehearsalStream:
         self.metrics['turns'] += 1
         try:
             async with asyncio.timeout(self.turn_timeout):
-                if render is None:
-                    events, began = await self.render_voice(draft,audio,send,began)
+                if render is None or render[0] == 'seat':
+                    events, began = await self.render_voice(draft,audio,send,began,
+                                                            render[1] if render else None)
                 else:
                     method, arg = render
                     action = draft.say if method == 'say' else draft.perform

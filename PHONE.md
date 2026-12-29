@@ -25,16 +25,38 @@ Felix waits for the playback acknowledgement before opening speech input. The ca
 
 After eight seconds of silence following the options or an unanswered story question, Felix gives one reminder. Eight more seconds after the reminder finishes, he signs off. The gateway also has independent transport timeouts. The wider studio menu described later in this guide belongs to the original pilot and simulator.
 
+### Nell answers the taps
+
+Press **1** after the disclosure. Tap twice quickly and let the third tap arrive late. Press **5** to hear the original take and then a platform bell with the same timing. Press **6** for transmitter clicks. Listen for Felix acknowledging the longer final pause. Press **3** to replay, or interrupt with **0** to erase the recording and derived timing.
+
+The 8 kHz detector measures 10 ms frames. It accepts two to four short attacks separated by at least 130 ms and a quiet gap. Sustained sounds, crowded hits, extra taps and reported packet loss use a named studio pattern. Press 1 to try again. Borrowed knocks never receive personal credit. The sound role remains independent of the measured timing.
+
+The unaltered rhythm plays before the reflection. Bell tails shorten for close hits, and no speech plays over the pair. The adapter can start sending that audio while the writer and narrator finish. A cut cancels pending playback and discards an unfinished draft. The browser preview and rendered episode use the same timing rules. A story code carries the branch only.
+
+Run these checks from the repository root.
+
+```sh
+python -m unittest test_seat_audio
+python seat_timing_check.py
+node --test frontend/answer.test.mjs
+```
+
+The wire test measures both the source and the response after G.711 mu-law encoding and decoding. Its two three-tap fixtures use 0, 180, 820 ms and 0, 600, 820 ms. Each interval must stay within 60 ms. The timing probe measures keypad choice to first audible local frame with a synthetic narrator. It deliberately interrupts every reply. It excludes speech recognition, network transport and handset playback.
+
+For a browser check, build with `cd frontend && npm run build`, serve with `python serve_demo.py` from the repository root, then run `python seat_browser_check.py` in another terminal with Chromium and Playwright installed. This uses a synthetic microphone at 375 and 1280 px.
+
+For a separate listening check, have five people each tap one of the two patterns in the local rehearsal. Hide the captions and ask whether the longer gap in Nell’s reply came first or second. Alternate patterns and endings. Count correct answers out of five, aiming for at least four. Synthetic timing checks cannot establish listener recognition.
+
 ### Decisions and reasons
 
-In the repeat rehearsal, try “Take the train”, “I think you should stay”, or “Stay. Actually, go home.” With “Don't go home” or “Home or stay, I can't decide”, Felix asks for a choice and leaves the cut alone. Press 5 or 6 if speech recognition struggles. Only the current decision survives a revision. The open transcript is checked alongside narrow recognition for short telephone phrases. Neither recognizer is infallible.
+In the repeat rehearsal, try “Take the train”, “I think you should stay”, or “Stay. Actually, go home.” With “Don't go home” or “Home or stay, I can't decide”, Felix asks for a choice and leaves the cut alone. Press 5 or 6 if speech recognition struggles. Only the current decision survives a revision. The open transcript is checked alongside narrow recognition for short telephone phrases. For a short unclear phrase, two additional playback rates must agree before recovering a choice. A longer explanation can include a half-second pause. When Felix hears only a recognizable reason after “because”, he can hold one topic word for the next choice and ask which ending you want. Recognition can still miss words.
 
 Try two versions of the same choice.
 
 * “Go home. She saved you a plate.” Listen for a reference to supper or a place at the table.
 * “Go home because the station can survive without you.” Listen for a reference to a replacement or the station without Felix.
 
-The parser confirms the choice and keeps up to 14 normalized words of explanation. The writer gets the sound role, choice and reason. A small English vocabulary maps familiar themes to safe images. Local Qwen scores the next token at each branching point in a tree of permitted phrasings. Forced words are filled in directly. This is constrained generation within authored language. The model cannot edit the scene, direct the phone, or change the ending. The browser and story codes still replay the authored cut alone.
+The parser confirms the choice and keeps up to 14 normalized words of explanation. The writer gets the sound role, choice and reason. A small English vocabulary maps familiar themes to safe images. Local Qwen scores the next token at each branching point in a tree of permitted phrasings. Forced words are filled in directly. This is constrained generation within authored language. The model cannot edit the scene, direct the phone, or change the ending. The browser uses the authored text and recomputes the audio reply from the current take.
 
 Ask “Why?” to hear the current reflection. “Call me Mira” sets a session name after casting. “What was the pause?” reports tap-to-tap intervals at 10 ms resolution only for three detected onsets from a personal take without a reported frame gap. An original take can include noise, so treat these as estimates.
 
@@ -53,7 +75,7 @@ No provider account or hosted logs were accessed. Before activation, verify carr
 Run from the repository root with the dependencies below. The first command uses synthetic audio only. The second uses Vosk and Flite. The third adds local Piper, Qwen and a disposable TLS certificate. The fourth exercises 20 fixed text prompts with local Qwen, counts fallbacks separately and requires at least 16 grounded model lines. These fixtures are regression tests. Human listening and blind paraphrases need separate evaluation.
 
 ```sh
-python -m unittest test_seat_entry test_inbound_slots test_seat_dialogue
+python -m unittest test_seat_entry test_inbound_slots test_seat_dialogue test_seat_audio
 python seat_voice_check.py
 python phone_socket_check.py --seat
 python seat_reason_check.py

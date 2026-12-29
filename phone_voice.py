@@ -18,7 +18,8 @@ SCENE_REQUESTS = tuple('improvise a ' + name for name in (
 
 
 class SpeechWindow:
-    def __init__(self):
+    def __init__(self, *, phrase_grace=False):
+        self.phrase_grace = phrase_grace
         self.floor = 100
         self.reset()
 
@@ -49,7 +50,11 @@ class SpeechWindow:
             else:
                 self.samples.append(frame)
                 self.quiet = 0 if active else self.quiet+1
-                if self.quiet >= 21 or len(self.samples)-self.preroll >= 550:
+                # On the Seat line, give a longer explanation room for a
+                # natural pause. Preserve the short-command endpoint elsewhere.
+                voiced = len(self.samples)-self.preroll-self.quiet
+                limit = 29 if self.phrase_grace and voiced >= 45 else 21
+                if self.quiet >= limit or len(self.samples)-self.preroll >= 550:
                     audio = b''.join(self.samples)
                     self.samples = []
                     self.hot = self.quiet = 0
