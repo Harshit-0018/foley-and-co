@@ -164,9 +164,9 @@ class Writer:
                 'with a vivid, practical idea. Stay in character. Never claim to record '
                 'or operate controls. Use one or two short sentences, under twenty words. '
                 'No speaker labels or stage directions. Current rehearsal: '+context)}]
-            # Before the first take a practical question needs a prop, not a scene.
-            # A short prompt avoids the small model reciting character directions.
-            if practical and not turns and 'No cue yet.' in context:
+            # For a practical question keep the prop and recent exchange in
+            # focus. Long scene descriptions can drown out the requested sound.
+            if practical:
                 messages[0]['content'] = (
                     'You are Felix, a radio sound artist. Teach the caller how to make '
                     'the requested sound with a household object. Give one short spoken '
@@ -289,6 +289,67 @@ class Writer:
         if color not in COLORS or noun not in IMAGES[topic].split() or {color,noun} & avoid:
             return None
         return color+' '+noun
+
+    def seat_reply(self, role, choice, reason, options):
+        """Constrained composition. One worker per shared writer, no request queue."""
+        if not options or not self.lock.acquire(blocking=False):
+            return None
+        deadline = time.monotonic()+1.4
+        done = threading.Event()
+        result = []
+
+        def generate():
+            try:
+                # Constrained decoding with a token trie. Batch forced
+                # spans and stop as soon as only one legal suffix remains.
+                tree = {}
+                for line in options:
+                    node = tree
+                    for token in self.model.tokenize((' '+line).encode(), add_bos=False):
+                        node = node.setdefault(token, {})
+                    node[None] = line
+                import random
+                import math
+                prompt = role+' '+choice+': '+reason+'\n'
+                rng = random.Random(prompt)
+                pending = self.model.tokenize(prompt.encode())
+                self.model.reset()
+                node = tree
+                while None not in node:
+                    if time.monotonic() >= deadline:
+                        return
+                    if len(node) == 1:
+                        token = next(iter(node))
+                    else:
+                        self.model.eval(pending)
+                        pending = []
+                        # Pinned llama-cpp-python keeps the last logits in the
+                        # native context when logits_all is disabled.
+                        scores = self.model._ctx.get_logits()
+                        # Seeded sampling keeps a repeatable reading without
+                        # always picking the same most frequent sentence stem.
+                        peak = max(scores[t] for t in node)
+                        weights = [math.exp((scores[t]-peak)/1.6) for t in node]
+                        token = rng.choices(tuple(node), weights=weights)[0]
+                    pending.append(token)
+                    node = node[token]
+                result.append(node[None])
+            except (AttributeError, ValueError, RuntimeError, TypeError, OSError, KeyError, IndexError):
+                pass
+            finally:
+                self.lock.release()
+                done.set()
+
+        # Let native inference unwind before Python unloads llama.cpp at exit.
+        worker = threading.Thread(target=generate, daemon=False)
+        try:
+            worker.start()
+        except RuntimeError:
+            self.lock.release()
+            return None
+        if done.wait(max(0, deadline-time.monotonic())) and result:
+            return result[0]
+        return None
 
     def afterword(self, key, soft, ending, morning):
         if not self.lock.acquire(blocking=False):

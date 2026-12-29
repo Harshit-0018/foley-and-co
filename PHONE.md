@@ -25,6 +25,21 @@ Felix waits for the playback acknowledgement before opening speech input. The ca
 
 After eight seconds of silence following the options or an unanswered story question, Felix gives one reminder. Eight more seconds after the reminder finishes, he signs off. The gateway also has independent transport timeouts. The wider studio menu described later in this guide belongs to the original pilot and simulator.
 
+### Decisions and reasons
+
+In the repeat rehearsal, try “Take the train”, “I think you should stay”, or “Stay. Actually, go home.” With “Don't go home” or “Home or stay, I can't decide”, Felix asks for a choice and leaves the cut alone. Press 5 or 6 if speech recognition struggles. Only the current decision survives a revision. The open transcript is checked alongside narrow recognition for short telephone phrases. Neither recognizer is infallible.
+
+Try two versions of the same choice.
+
+* “Go home. She saved you a plate.” Listen for a reference to supper or a place at the table.
+* “Go home because the station can survive without you.” Listen for a reference to a replacement or the station without Felix.
+
+The parser confirms the choice and keeps up to 14 normalized words of explanation. The writer gets the sound role, choice and reason. A small English vocabulary maps familiar themes to safe images. Local Qwen scores the next token at each branching point in a tree of permitted phrasings. Forced words are filled in directly. This is constrained generation within authored language. The model cannot edit the scene, direct the phone, or change the ending. The browser and story codes still replay the authored cut alone.
+
+Ask “Why?” to hear the current reflection. “Call me Mira” sets a session name after casting. “What was the pause?” reports tap-to-tap intervals at 10 ms resolution only for three detected onsets from a personal take without a reported frame gap. An original take can include noise, so treat these as estimates.
+
+For synthetic tests, inspect `call.seat.source` for `generated`, `fallback` or `authored` (a plain choice). The writer has a 1.4 second inference budget. Under load a late native worker can finish privately while newer calls use the fallback. A busy or missing writer, unrecognized theme, invalid result or deadline uses an authored response. The deadline excludes recognition, synthesis and transport. The session keeps counts, a decision number and an acknowledgement flag. Only the matching playback mark confirms completion of the decision response. A mark cannot prove a human listened. Zero or disconnect clears this memory. Keep names, reasons and session state out of logs.
+
 ### Audio and privacy
 
 The stream may deliver frames from connection time. Before the initial acknowledgement, the gateway validates framing and the adapter discards audio. It ignores early recording keys. After the notice, live speech detection uses a temporary audio window and local recognition. **Only keypad 1 starts a take.** Speech, background noise and story choices cannot start one. Borrowing avoids creating a personal take. It does not disable live speech processing.
@@ -35,15 +50,18 @@ No provider account or hosted logs were accessed. Before activation, verify carr
 
 ### Reproduce the entry checks
 
-Run from the repository root with the dependencies below. The first command uses synthetic audio only. The second uses Vosk and Flite. The third adds local Piper, Qwen and a disposable TLS certificate.
+Run from the repository root with the dependencies below. The first command uses synthetic audio only. The second uses Vosk and Flite. The third adds local Piper, Qwen and a disposable TLS certificate. The fourth exercises 20 fixed text prompts with local Qwen, counts fallbacks separately and requires at least 16 grounded model lines. These fixtures are regression tests. Human listening and blind paraphrases need separate evaluation.
 
 ```sh
-python -m unittest test_seat_entry test_inbound_slots
+python -m unittest test_seat_entry test_inbound_slots test_seat_dialogue
 python seat_voice_check.py
 python phone_socket_check.py --seat
+python seat_reason_check.py
 ```
 
-The encrypted loopback rehearsal measured 5.50 seconds of audio before speech enabled and 12.76 seconds for both prompts combined. Those are packet durations at 8 kHz, excluding network delay and model startup. The automated checks do not establish first-time usability. For a separate listening test, let five new callers try without coaching. Measure from the first audible greeting to a valid recording or borrowing action. Report the number who start within 15 seconds, with a target of at least four. Keep only anonymous counts and elapsed times.
+The local reference run resolved 20 direct or revised text decisions and asked for clarification on 10 ambiguous or negated inputs. The separate Qwen run produced 20 of 20 model responses with a matching topic word, with no fallback on that run. Concurrent heavy tests caused earlier timeouts. Topic matching does not score acting or conversational quality. The open recognizer missed some longer reasons in synthetic telephone audio, and can confuse “can” with “can't”. Treat these as text results and test speech separately.
+
+The encrypted loopback rehearsal measured 5.60 seconds of audio before speech enabled and 12.70 seconds for both prompts combined. Those are packet durations at 8 kHz, excluding network delay and model startup. The automated checks do not establish first-time usability. For a separate listening test, let five new callers try without coaching. Measure from the first audible greeting to a valid recording or borrowing action. Report the number who start within 15 seconds, with a target of at least four. Keep only anonymous counts and elapsed times.
 
 ## Repeat inbound calls
 

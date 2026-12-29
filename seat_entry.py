@@ -2,6 +2,8 @@
 import asyncio
 import audioop
 import base64
+from dataclasses import replace
+from seat_dialogue import NEGATIVE, UNCERTAIN, interpret, normalize, CLARIFY
 from contextlib import aclosing
 
 from rehearsal_stream import RehearsalStream
@@ -31,17 +33,31 @@ def seat_voice(call, listener, audio):
     pcm = audioop.ratecv(audio, 2, 1, RATE, 16000, None)[0]
     choices = ('go home', 'stay on air', 'home', 'stay') if call.cue else ('borrow', 'borrow yours')
     try:
-        text = ''
+        text = listener.transcribe(base64.b64encode(pcm).decode()).lower().strip(' .!,')
         if isinstance(listener, Listener):
-            # Pad the detected utterance, not the live stream. Give negative
-            # phrases their own path rather than forcing a positive ending.
             negatives = ('do not go home', 'do not stay') if call.cue else ('do not borrow',)
             padded = bytes(6400) + pcm + bytes(9600)
-            text = recognize_choice(listener.model, padded, choices + negatives)
-            if text in negatives:
-                return call.say(CHOICE if call.cue else OFFER)
-        text = text or listener.transcribe(base64.b64encode(pcm).decode())
-        text = text.lower().strip(' .!?,')[:160]
+            narrow = recognize_choice(listener.model, padded, choices + negatives)
+            if not narrow and call.cue and len(pcm) <= 80000 and len(text.split()) <= 6:
+                aliases = ('take the train', 'catch the train', 'keep broadcasting',
+                           'i think you should go home', 'i think you should stay')
+                narrow = recognize_choice(listener.model, pcm, choices + aliases + negatives)
+            if narrow in negatives:
+                return call.say(CLARIFY if call.cue else OFFER)
+            if narrow:
+                # Never discard a longer utterance, a refusal or a conflicting choice.
+                full = normalize(text)
+                decision = interpret(text) if call.cue else None
+                if decision is not None:
+                    if decision[0] != interpret(narrow)[0]:
+                        return call.say(CLARIFY)
+                elif full == 'no known' and narrow == 'go home' and len(pcm) < 48000:
+                    # Telephone homophone with no choice word in the open pass.
+                    text = narrow
+                elif NEGATIVE.search(full) or UNCERTAIN.search(full) or '?' in text:
+                    return call.say(CLARIFY if call.cue else OFFER)
+                elif len(full.split()) <= len(narrow.split()) and len(pcm) < 64000:
+                    text = narrow
     except (ValueError, OSError, RuntimeError):
         text = ''
     if text in ('borrow', 'borrow yours', 'borrow knocks', 'studio knocks', 'use yours'):
@@ -58,14 +74,15 @@ def seat_voice(call, listener, audio):
         return call.say('Press zero to erase this take and turn listening off.')
     if text in ('help', 'record', 'record my sound', 'record ambience'):
         return call.say('One records three seconds. Two borrows. Zero erases. '+CHOICE)
-    if text in ('do not go home', 'do not stay', 'home or stay', 'stay or home'):
-        return call.say(CHOICE)
-    if text in choices or any(text in phrases for phrases in SCORE['questions'].values()):
-        return seat_turn(call, text)
-    if text.startswith('cast ') and len(text.split()) == 2:
+    if not text.startswith(('seat ', 'cast ')) or (text.startswith('cast ') and len(text.split()) == 2):
         events = seat_turn(call, text)
         if events is not None:
             return events
+    if len(text) > 160 or text.startswith(('seat ', 'cast ')):
+        return call.say(CHOICE)
+    if isinstance(listener, Listener) and not text.startswith((
+            'who ', 'what ', 'when ', 'how ', 'why ', 'where ', 'can ', 'tell ', 'i am ')):
+        return call.say(CHOICE)
     # Keep free questions on the current take. Never dispatch studio commands.
     return call.converse(text)
 
@@ -90,6 +107,8 @@ class SeatStream(RehearsalStream):
         c = self.call
         event = msg['event']
         if event == 'mark' and c.pending and msg['mark']['name'] == c.pending:
+            if c.seat.mark == c.pending:
+                c.seat = replace(c.seat, heard=True)
             events = c.handle(msg)
             if not self.disclosed:
                 # Only a completed disclosure may unlock input, never a stale mark.
@@ -136,6 +155,8 @@ class SeatStream(RehearsalStream):
                 return seat_turn(c, 'home' if key == '5' else 'stay')
             return c.perform(replay=True)
         if event == 'media' and c.state == 'recording':
+            if msg.get('_missing_samples'):
+                c.take_gap = True
             # Call.handle trims and measures the completed take. Rendering is
             # deferred, so replace the general studio scene before any audio plays.
             events = c.handle(msg)

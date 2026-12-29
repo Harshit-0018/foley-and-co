@@ -10,6 +10,8 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 In the [offline phone rehearsal](PHONE.md#the-last-seat-by-phone), Felix introduces Nell and explains live speech processing. Say **borrow** for studio knocks or press **1** and tap for three seconds. Felix casts the sound automatically. Say **go home** or **stay on air**. Press **0** to erase the take and stop listening. These controls apply to the repeat phone adapter. The browser walkthrough follows below.
 
+Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and compare **“Go home because the station can survive without you.”** In the phone rehearsal, Felix can respond to the reason before performing the fixed ending. An unclear decision gets a question. See [how the local writer works](PHONE.md#decisions-and-reasons) for the model and fallback checks.
+
 ## Cast a sound in The Last Seat
 
 Felix has spent eleven years behind a microphone. His sister Nell is holding the last train for him. Will he come home tonight?

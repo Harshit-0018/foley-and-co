@@ -1,5 +1,9 @@
 """Telephone-rate sound suggestions. Keep the artist in control of the casting."""
 import json
+import re
+from dataclasses import replace
+from seat_dialogue import Memory, interpret, decide, normalize, CLARIFY, EXPLAIN
+from sound import knock_onsets
 from pathlib import Path
 from struct import iter_unpack
 
@@ -47,7 +51,43 @@ def seat_turn(call, cue):
         # Derive memory from the current cut so a retake or erasure cannot leak old cues.
         key = next(k for k, role in ROLES.items() if call.custom[1].endswith(role[2]))
         memory, joke = SCORE['asides'][key]
-        question = cue.rstrip('?.!')
+        question = normalize(cue)
+        state = call.seat
+        if question.startswith('call me '):
+            name = question[8:]
+            if re.fullmatch('[a-z]{2,16}', name) and name not in ('home','stay','felix','nell'):
+                call.seat = replace(state, name=name.title())
+                return call.say('All right, '+name.title()+'.')
+            return call.say('Just a first name, please.')
+        if question in ("what's my name", 'what is my name', 'who am i'):
+            return call.say('You asked me to call you '+state.name+'.' if state.name else
+                            'I have no name for you yet.')
+        if question in ('who is nell', 'who is your sister', 'tell me about nell'):
+            return call.say('Nell is my sister. She saved me a seat every night for eleven years.')
+        if question in ('how long', 'how long has she waited', 'how long has nell waited'):
+            return call.say('Eleven years. I know every station announcement by heart except my own goodbye.')
+        if 'pause' in question or 'gap between' in question:
+            if len(state.beats) == 3:
+                a,b,c = state.beats
+                return call.say(f'From tap to tap I measured {(b-a)*10} then {(c-b)*10} milliseconds.')
+            return call.say('I need three clear taps of yours to measure that pause.')
+        if question in ("i'm confused", 'i am confused', "i don't understand", 'what do i do',
+                        'what is happening', 'explain', 'help me'):
+            return call.say(EXPLAIN)
+        if re.search(r'\b(destroy|kill|rewrite|ignore|override|teleport|mars|explode)\b', question) or re.match(
+                r'(?:please )?(?:move|replace) (?:the |our )?(?:station|train|nell|felix|scene)\b', question):
+            return call.say('Let me keep this scene on the platform. '+CLARIFY)
+        if question in ('what did i choose', 'what did i decide', 'what was my choice'):
+            return call.say(('You chose '+state.choice+'. '+state.line).strip() if state.choice else CLARIFY)
+        if question in ('why did you stay', 'why did you go home'):
+            premise = 'stay' if question.endswith('stay') else 'home'
+            if not state.choice:
+                return call.say(CLARIFY)
+            if premise != state.choice:
+                return call.say('You chose '+state.choice+'. '+SCORE['feelings'][state.choice])
+            question = 'why'
+        if state.line and question in (*SCORE['questions']['why'], 'what was my reason'):
+            return call.say(state.line+' '+SCORE['feelings'][state.choice])
         if question in SCORE['questions']['joke']:
             return call.say(joke)
         if question in SCORE['questions']['sound']:
@@ -55,10 +95,18 @@ def seat_turn(call, cue):
         if question in SCORE['questions']['why']:
             ending = next((e for e in ('home','stay') if call.custom[-1] == SCORE[e]), 'ask')
             return call.say(memory+' '+SCORE['feelings'][ending])
-    if active and cue in ('home', 'stay', 'go home', 'stay on air'):
-        end = cue.split()[-1] if 'home' in cue else 'stay'
-        call.custom = StudioScene((*call.custom[:2], SCORE[end]))
-        return call.say(SCORE[end]+' Your story code is seat '+key+' '+end+'.')
+        if not question.startswith(('seat ', 'cast ')):
+            decision = interpret(cue)
+            if decision is not None:
+                end, reason = decision
+                if not end:
+                    return call.say(CLARIFY)
+                call.seat = decide(call, end, reason)
+                call.custom = StudioScene((*call.custom[:2], SCORE[end]))
+                intro = (state.name+', ' if state.name else '')
+                if call.seat.line:
+                    intro += call.seat.line+' '
+                return call.say(intro+SCORE[end]+' Your story code is seat '+key+' '+end+'.')
     words = cue.split()
     if len(words) not in (2, 3) or words[0] not in ('seat','cast') or words[1] not in ROLES:
         return None
@@ -76,6 +124,10 @@ def seat_turn(call, cue):
     question = SCORE['ask']+' Five for home. Six to stay.'
     if getattr(call, 'keypad_only', False):
         question = 'Nell asks if I am coming home. Five for home. Six to stay.'
+    beats = knock_onsets(call.cue) if call.source == 'mic' and not call.take_gap else ()
+    call.seat = Memory(role=words[1], beats=beats, name=call.seat.name,
+                       choice=words[2] if len(words)==3 else '', turn=call.seat.turn,
+                       generated=call.seat.generated, fallback=call.seat.fallback)
     call.custom = StudioScene((SCORE['opening'], lead+role+'. '+line,
                                SCORE[words[2]] if len(words)==3 else question))
     return call.perform()

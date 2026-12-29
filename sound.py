@@ -132,7 +132,7 @@ def layer_mix(scene, layers, cue_start, cue_length):
     return result
 
 
-def knock_rhythm(pcm):
+def knock_onsets(pcm):
     """Mirror frontend/rhythm.mjs on decoded PCM before trimming or effects."""
     import math
     import struct
@@ -151,6 +151,11 @@ def knock_rhythm(pcm):
             if quiet >= 5 and (not beats or t - beats[-1] >= 13):
                 beats.append(t)
             quiet = 0
+    return tuple(beats)
+
+
+def knock_rhythm(pcm):
+    beats = knock_onsets(pcm)
     if len(beats) != 3:
         return 'unclear'
     a, b, c = beats

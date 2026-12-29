@@ -4,12 +4,14 @@ from pathlib import Path
 import audioop
 import radio
 import functools
+import re
 import subprocess
 from conversation import Dialogue
 from story_editor import StudioScene, studio_scene
 from director import cue_line, Director, PLAYS, GENRES, WELCOME, directions
 from foley import RATE, FRAME, decode, packets, knocks, mix
 from sound_desk import NOTES, choose, print_effect
+from seat_dialogue import Memory
 from sound import knock_rhythm, profile, transform, trim, measure, reaction, layer_mix
 
 LINE13 = json.loads(Path(__file__).with_name("line13.json").read_text())
@@ -101,6 +103,8 @@ class Call:
         return self.director.genre
 
     def erase(self):
+        self.seat = Memory()
+        self.take_gap = False
         self._audio = {}
         self.layers = {}
         self.target = 'lead'
@@ -156,7 +160,8 @@ class Call:
         if self.defer_render:
             return [('say', line)]
         self.info = {'lines': [line]}
-        return self.play(self.voice(line))
+        voice = speak.__wrapped__ if self.seat.role and self.voice is speak else self.voice
+        return self.play(voice(line))
 
     def perform(self, replay=False):
         if self.defer_render:
@@ -206,7 +211,20 @@ class Call:
         if not isinstance(text,str) or len(text)>240:
             raise ValueError('Invalid question')
         query = text.lower().strip(' ?.!,')
-        if query in ('who are you','what is your name','tell me about yourself'):
+        if query in ('what object did i mention', 'what prop did i mention', 'what object did i say',
+                     'what was my prop', 'what prop did i say'):
+            # Retrieve only safe prop names from the caller's own recent turns.
+            # Never quote a prompt, or credit the caller with a suggestion from Felix.
+            prop = None
+            for user, _ in reversed(self.dialogue.turns):
+                matches = re.findall(r'\b(?:cup|glass|mug|pencil|spoon|bottle|jar|paper|box|rice|'
+                                     r'cardboard|shoes?|keys?|bell|coin|book|pot|pan|drum|plate)\b', user.lower())
+                if matches:
+                    prop = matches[-1]
+                    break
+            line = 'You mentioned the '+prop+'.' if prop else 'Remind me which prop you have handy.'
+            generated = False
+        elif query in ('who are you','what is your name','tell me about yourself'):
             line = 'I am Felix, your radio director. You bring the sounds, I bring the trouble.'
             generated = False
         elif query in ('who is nell','why do you collect sounds','why the train'):

@@ -35,6 +35,16 @@ def check():
                               ('stay on air','stay'), ('do not go home','stay')]:
             say(words)
             assert call.custom[-1] == SCORE[ending], (voice, words, call.info)
+        # Keep the full sentence, including the reason, through mu-law.
+        # These positive fixtures use the voice with reliable open recognition.
+        if voice == 'rms':
+            for phrase, anchor in [('go home she saved you a plate', 'table'),
+                                   ('go home because your sister needs you', 'family')]:
+                turn = call.seat.turn
+                say(phrase)
+                assert call.seat.turn == turn+1 and call.seat.choice == 'home', call.seat
+                assert anchor in call.seat.line and call.seat.source == 'fallback', call.seat
+            print(voice, 'two spoken reasons retained through mu-law', flush=True)
         call.close()
         print(voice, 'decline, borrow, endings and negation passed', flush=True)
 
