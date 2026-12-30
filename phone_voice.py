@@ -55,7 +55,14 @@ class SpeechWindow:
                 # On the Seat line, give a longer explanation room for a
                 # natural pause. Preserve the short-command endpoint elsewhere.
                 voiced = len(self.samples)-self.preroll-self.quiet
-                limit = 29 if self.phrase_grace and voiced >= 45 else 21
+                limit = 21
+                if self.phrase_grace:
+                    # Let short fragments such as "do not" acquire their verb
+                    # before committing the boundary. Keep normal commands fast.
+                    if voiced < 28:
+                        limit = 32
+                    elif voiced >= 45:
+                        limit = 29
                 if self.quiet >= limit or len(self.samples)-self.preroll >= 550:
                     audio = b''.join(self.samples)
                     self.endpoint_ms = self.quiet*20

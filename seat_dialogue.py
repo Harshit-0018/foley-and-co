@@ -10,6 +10,8 @@ class Memory:
     name: str = ''
     turn: int = 0
     choice: str = ''
+    first: str = ''
+    previous: str = ''
     reason: str = ''
     pending_topic: str = ''
     line: str = ''
@@ -20,22 +22,27 @@ class Memory:
     fallback: int = 0
 
 
-HOME = (r"go (?:back )?home|head (?:back )?home|come home|return home|"
+HOME = (r"(?:go|head) home to (?:nell|your sister)|go (?:back )?home|head (?:back )?home|come home|return home|"
+        r"(?:head|go|come) (?:back )?to nell|"
+        r"get (?:back )?on board|make (?:it |your way )?home|go be with (?:nell|your sister)|"
+        r"(?:take|catch) (?:the |your )?(?:last )?(?:ride|train) home|"
         r"(?:take|catch|board|get on|ride) (?:that |the |your |this )?(?:last )?train|"
         r"(?:go (?:and )?see|join|go to|go with|choose|go back to) (?:nell|your sister)|"
         r"leave (?:the )?(?:studio|station)|home")
 STAY = (r"stay (?:on (?:the )?air|(?:at|in) the (?:studio|station)|here|put|behind)|"
         r"keep (?:the )?(?:station |show |broadcast )?(?:on (?:the )?air|going|running|alive)|"
         r"keep (?:broadcasting|talking)|finish (?:the |your )?(?:show|shift)|"
-        r"remain on air|choose (?:the )?station|stay")
+        r"remain on air|choose (?:the )?station|stay with (?:the |your )?(?:listeners|audience|show)|"
+        r"(?:keep|leave) (?:the |your )?(?:radio|mic|microphone|transmitter) (?:on|open|running)|"
+        r"(?:continue|carry on) (?:broadcasting|the show)|stay")
 INTENT = re.compile(r'\b(?:(?P<home>'+HOME+r')|(?P<stay>'+STAY+r'))\b')
 NEGATIVE = re.compile(r"\b(?:not|never|no|cannot|dont|cant|wont|shouldnt|\w+n't|avoid|stop|neither|without)\b")
 UNCERTAIN = re.compile(r"\b(?:maybe|perhaps|unsure|not sure|might|either|probably|undecided|"
                        r"i guess|i wonder|if|or|whether|what|why|would|could|should i|should you|can you)\b")
 LEAD = re.compile(r"(?:(?:please|felix|well|just|now|wait|actually|instead|i think|think|then|i say|"
-                  r"i suggest|i vote for|i choose|i want you to|i'd|you should|you must|"
+                  r"my vote is|my choice is|i recommend|i say you should|i really think|i think that|i suggest|i vote for|i choose|i want you to|i'd|you should|you must|"
                   r"you need to|you ought to|you have to|you better|let's|it's time to) )*")
-CLARIFY = 'I want to get this right. Home with Nell, or stay on air?'
+CLARIFY = 'I want to get this right. Say please go home or stay on air.'
 EXPLAIN = 'My sister saved me a seat for eleven years. Do I take it or keep broadcasting?'
 
 
@@ -46,12 +53,15 @@ def normalize(text):
 def interpret(text):
     """Return None for conversation, an empty choice for ambiguity, else a decision."""
     words = normalize(text)
+    words = re.sub(r"^(?:(?:uh+|um+|erm|hmm+|okay|ok|hey felix|you know|well) )+", "", words)
     # Only a complete replacement instruction can supersede an earlier direction.
-    parts = re.split(r'\b(?:actually|on second thought|i changed my mind|scratch that|wait)\b', words)
+    parts = re.split(r'\b(?:actually|on second thoughts?|i changed my mind|scratch that|wait|make that|i mean|no wait)\b', words)
     if len(parts) > 1 and INTENT.search(' '.join(parts[:-1])):
         words = parts[-1].strip()
         if not INTENT.search(words):
             return '', ''
+    if re.search(r"\b(?:not sure|don't know|changed my mind|just kidding|only joking|i reconsider|not convinced|cancel that|never mind|nevermind|or maybe|i guess|i suppose|i wonder|possibly|probably not|not ready|haven't decided)\b",words) and INTENT.search(words):
+        return '', ''
     matches = list(INTENT.finditer(words))
     if not matches:
         return None
@@ -147,7 +157,9 @@ def decide(call, choice, reason):
         else:
             line = ('Eleven years is a long time to keep Nell waiting.' if choice == 'home'
                     else 'I still feel responsible for every ear on this frequency.')
-    return replace(memory, pending_topic='', choice=choice, reason=reason, line=line, source=source,
+    previous = memory.choice if memory.choice and choice != memory.choice else memory.previous
+    return replace(memory, first=memory.first or memory.choice or choice, previous=previous,
+                   pending_topic='', choice=choice, reason=reason, line=line, source=source,
                    turn=memory.turn+1, heard=False, mark=str(call.serial+1),
                    generated=memory.generated+(source=='generated'),
                    fallback=memory.fallback+(source=='fallback'))

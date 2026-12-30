@@ -49,7 +49,9 @@ For a separate listening check, have five people each tap one of the two pattern
 
 ### Decisions and reasons
 
-In the repeat rehearsal, try “Take the train”, “I think you should stay”, or “Stay. Actually, go home.” With “Don't go home” or “Home or stay, I can't decide”, Felix asks for a choice and leaves the cut alone. Press 5 or 6 if speech recognition struggles. Only the current decision survives a revision. The open transcript is checked alongside narrow recognition for short telephone phrases. For a short unclear phrase, two additional playback rates must agree before recovering a choice. A longer explanation can include a half-second pause. When Felix hears only a recognizable reason after “because”, he can hold one topic word for the next choice and ask which ending you want. Recognition can still miss words.
+In the repeat rehearsal, try “Take the train”, “I think you should stay”, or “Stay. Actually, go home.” With “Don't go home” or “Home or stay, I can't decide”, Felix asks for a choice and leaves the cut alone. Press 5 or 6 if speech recognition struggles. A revision replaces the current reason. Felix keeps the first choice and the last distinct choice in the take. Try “What was my first choice?” or “Did I change my mind?” after hearing both endings. “Remind me” brings back your sound role and current decision. “Forget my name” clears the name field. Press zero to erase the take.
+
+For short telephone phrases, Felix compares the open transcript with a small set of possible commands. If the short check is inconclusive, a second vocabulary includes complete directions, corrections, questions and refusals. A final pronunciation check requires agreement at two playback rates. Unclear corrections can trigger a request to repeat the choice. A longer explanation can include a half-second pause. When Felix hears only a recognizable reason after “because”, he can hold one topic word for the next choice and ask which ending you want. Recognition can still miss words.
 
 Try two versions of the same choice.
 
@@ -64,16 +66,16 @@ For synthetic tests, inspect `call.seat.source` for `generated`, `fallback` or `
 
 ### Response time and interruptions
 
-The Seat adapter feeds local Vosk while the caller speaks. Each call has at most one active recognition job. While it runs, each new snapshot replaces the pending one. The decoder picks up all missing samples as soon as the current job finishes. The bundled English model loads two search configurations at startup. The shorter search still uses the full vocabulary. It applies only after a take exists and for utterances up to 1.7 seconds including the buffer and pause. Longer utterances restart from the first sample with the wider search. The independent choice and refusal check also uses the wider configuration. Both models share the original files on disk but add startup and memory cost. Custom layouts and machines without directory symlinks use the usual decoder.
+The Seat adapter feeds local Vosk while the caller speaks. Each call has at most one active recognition job. While it runs, each new snapshot replaces the pending one. The decoder picks up all missing samples as soon as the current job finishes. The bundled English model loads two search configurations at startup. The shorter search still uses the full vocabulary. It applies only after a take exists and for utterances up to 1.7 seconds including the buffer and pause. Longer utterances restart from the first sample with the wider search. After 250 ms of buffered audio, the same worker starts a second decoder for short choices and refusals using the wider configuration. It consumes only new samples. A changed prediction requires a fresh pass. Both streamed and batch results must match a complete phrase and pass the same word-confidence check. Both models share the original files on disk but add startup and memory cost. Custom layouts and machines without directory symlinks use the usual decoder.
 
 During a pause containing digital silence, the stream can finish recognition provisionally with zero padding. It tries this once per short utterance. It only uses the result if the final audio matches byte for byte. A breath, correction or continuing background noise invalidates the prediction. No decision or playback starts before the real endpoint. No audio or transcript is reused across turns.
 
-After 420 ms of quiet (580 ms for longer phrases), the configured Seat line allows 1.55 seconds for the first audio from speech or an ending choice. If the worker misses that deadline, Felix plays a prepared retry prompt. The overall render limit remains 24 seconds. Hearing the first tap does not mean all narration has finished. Cutting off a decision before its playback mark restores the previous choice. A late mark cannot confirm a cancelled reply. The initial cast stays available so callers can interrupt the question to choose an ending.
+The Seat line waits for 420 ms of quiet after a typical command and 580 ms after a longer phrase. For a fragment shorter than 560 ms it waits 640 ms so a pause after “do not” is less likely to separate the refusal from its verb. After the pause it allows 1.55 seconds for the first audio from speech or an ending choice. If the worker misses that deadline, Felix plays a prepared retry prompt. The overall render limit remains 24 seconds. Hearing the first tap does not mean all narration has finished. Cutting off a decision before its playback mark restores the previous choice. A late mark cannot confirm a cancelled reply. The initial cast stays available so callers can interrupt the question to choose an ending.
 
 Run these separately on an idle machine. The speech probe needs the installed Vosk model and FFmpeg with Flite.
 
 ```sh
-python -m unittest test_phase44 test_phase45
+python -m unittest test_phase44 test_phase45 test_phase46
 python seat_stress_check.py
 python seat_speech_timing.py
 python seat_speech_timing.py --concurrent
@@ -84,9 +86,45 @@ The stress probe shares three render slots across 34 batches of three synthetic 
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
 
+#### Phase 46 conversation checks
+
+Ask “What if nobody listens?” or “What scares you?” before deciding. Felix answers from the story without choosing for you. These are authored replies. The unit tests exercise 100 questions, 100 directions, 100 ambiguous or negative suggestions, 100 memory and erasure cycles and 100 interruptions with late playback marks. These checks bypass speech recognition.
+
+The separate speech test sends 16 phrases through four synthetic voices and five conditions each. It uses two US Flite voices and optional Piper voices for [British English](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alba/medium) and [Indian English](https://huggingface.co/navgurukul-ai-labs/text-to-speech-en-IN-piper). Review the voice providers’ terms before downloading. With the local phone dependencies, Vosk and FFmpeg with Flite installed, run the first command once online to install and verify the two test voices. The second needs only local files. For strict isolation, disconnect external networking after setup and allow only loopback during tests. The server never downloads or uses these fixtures.
+
+```sh
+python seat_fixtures.py
+python seat_speech_matrix.py --workers 3
+```
+
+Each phrase is tested clean, with noise, sped up by resampling, with 20 ms of missing audio and with a 220 ms pause. The test uses 8 kHz mu-law, the speech detector, local recognizer and decision handler. It measures choice accuracy without real-time pacing. Only a request for clarification permits a second spoken attempt in the same voice and condition. A wrong ending fails immediately in the score, even if a later turn corrects it. The first-attempt target is 95% of 240 positive directions, with all 80 refusals or ambiguous choices held. Four synthetic voices cannot establish performance for human callers.
+
+The Phase 46 run reused the 64 locally synthesized waveforms and ran recognition in an isolated network namespace. **201/240 (83.8%)** were correct on the first attempt. The 95% check failed. All 39 remaining directions succeeded after one spoken clarification, with no wrong endings. Twenty of those repeats came from the two self-corrections and nine from “finish the show”. These results describe the same synthetic fixtures used during development. Test with new speakers before drawing conclusions about accents.
+
+| Voice | First attempt | Needed a repeat | Correctly held |
+| --- | ---: | ---: | ---: |
+| US Flite SLT | 45/60 | 15 | 20/20 |
+| US Flite RMS | 57/60 | 3 | 20/20 |
+| UK Piper Alba | 49/60 | 11 | 20/20 |
+| Indian English Piper | 50/60 | 10 | 20/20 |
+
+#### Phase 46 timing
+
+The final run used the same suite and deadlines as Phase 45. On Linux the command was `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 0,3,6,8 python seat_speech_timing.py --suite`. These four virtual CPUs had relatively low contention on this host. Choose available cores on your machine. This setting applied only to the test process.
+
+| Group | Streams | Under 1 second | Median | 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| First | 1 | 30/30 | 441 ms | 649 ms |
+| Concurrent | 3 | 30/30 | 597 ms | 925 ms |
+| Repeat | 1 | 30/30 | 483.5 ms | 664 ms |
+| Final | 1 | 30/30 | 443 ms | 599 ms |
+| Overall | | 120/120 | 460 ms | 723 ms |
+
+The maximum was 939 ms with zero timeouts. Model startup took 2.97–3.17 seconds. The four excluded first turns took 426, 539, 432 and 585 ms. Before streaming the second decoder, 108/120 met the target. With the new code and unrestricted CPU scheduling, 116/120 met it, two responses took over a second and two timed out. The passing result is a controlled measurement. Host contention can still affect latency.
+
 #### Phase 45 results
 
-Run `python seat_speech_timing.py --suite` with installed models to repeat the test. The latest local run resolved **120/120** choices with zero retries. All 120 started playing the caller’s tap in under a second. The slowest response took 741 ms.
+Run `python seat_speech_timing.py --suite` with installed models to repeat the test. The Phase 45 run resolved **120/120** choices with zero retries. All 120 started playing the caller’s tap in under a second. The slowest response took 741 ms.
 
 | Group | Streams | Under 1 second | Median | 95th percentile |
 | --- | ---: | ---: | ---: | ---: |

@@ -3,13 +3,16 @@ import asyncio
 import audioop
 import base64
 import time
+import re
+import json
+import seat_replies
 from dataclasses import replace
-from seat_dialogue import NEGATIVE, UNCERTAIN, interpret, normalize, CLARIFY, IMAGES, INTENT
+from seat_dialogue import NEGATIVE, UNCERTAIN, interpret, normalize, phrases, CLARIFY, IMAGES, INTENT
 from contextlib import aclosing
 
 from rehearsal_stream import RehearsalStream
 from soundcast import SCORE, cast_lines, seat_turn, suggest
-from speech import Listener, PartialTranscript, recognize_choice
+from speech import Listener, PartialTranscript, recognize_choice, choice_result
 from studio import RATE
 
 WELCOME = 'Felix here, your AI director. Nell is holding my train. I process speech live.'
@@ -20,7 +23,7 @@ RETRY = 'I missed the taps. Press one to record again, or two for studio knocks.
 ERASED = 'Take erased. Listening off. Press two for studio knocks, or pound to listen again.'
 GOODBYE = 'The train is leaving. Thanks for stopping by the studio.'
 REPAIR = 'I lost that line. Try again or press zero to erase.'
-FIXED = (*cast_lines('steps', False), CLARIFY, SCORE['opening'], SCORE['home'], SCORE['stay'], WELCOME, OPTIONS, OFFER, CHOICE, RETRY, ERASED, GOODBYE)
+FIXED = (*seat_replies.PUBLIC, *cast_lines('steps', False), CLARIFY, SCORE['opening'], SCORE['home'], SCORE['stay'], WELCOME, OPTIONS, OFFER, CHOICE, RETRY, ERASED, GOODBYE)
 
 
 def cast(call, borrowed=False):
@@ -50,6 +53,106 @@ ENDINGS = ('go home', 'stay on air', 'home', 'stay')
 REFUSALS = ('do not go home', 'do not stay')
 
 
+# Full commands with competing refusal, uncertainty and correction phrases.
+# Do not reduce an explanation to a keyword or a single isolated verb.
+DIRECTIONS = ('go home','stay on air','stay here','head home','take the train','catch the train',
+              'keep broadcasting','finish the show','finish your shift','stay on the air',
+              'go see your sister','stay at the station','go with nell','keep the show going',
+              'take the last train','keep talking','stay put','go back home')
+POLITE = tuple(prefix+' '+phrase for prefix in ('please','you should','i think you should')
+               for phrase in ('go home','stay','stay on air','take the train','head home'))
+REVISIONS = tuple(first+' '+marker+' '+last for marker in ('actually','wait','scratch that','make that')
+                  for first,last in (('stay','go home'),('go home','stay'),('stay on air','go home'),
+                                     ('go home','stay on air')))
+HOLD = ('home or stay','stay or home','go home or stay','stay or go home','never mind',
+        'stop','erase','cut','record','replay','help','no','not','maybe','never','or','why','what',
+        'should i','should you','do not','i do not know','i cannot decide','i changed my mind')
+GUARDS = tuple(prefix+' '+phrase for prefix in ('do not',"don't",'never','maybe','should you','why')
+               for phrase in ('go home','stay','stay on air','take the train','head home','keep broadcasting'))
+COMMANDS = DIRECTIONS + POLITE + REVISIONS
+GRAMMAR = COMMANDS + GUARDS + HOLD + ('home','stay')
+
+
+def command_pass(model, pcm, text):
+    """Rescue a complete short direction, retaining open-speech vetoes."""
+    if (len(pcm)>96000 or not text or len(text.split())>7 or '?' in text or text in HOLD
+            or NEGATIVE.search(text) or UNCERTAIN.search(text)
+            or text.startswith(('who ', 'how ', 'tell ', 'call ', 'my ', 'where ', 'when '))
+            or any(word in text.split() for word in ('because','since','unless','but','record','erase','cancel'))):
+        return ''
+    decision = interpret(text)
+    if decision and decision[0] and (not decision[1] or phrases(decision[1])):
+        return ''
+    # A competing phrase such as "maybe go home" must stop the retries.
+    for rate in (16000, 17920, 13120):
+        sample = pcm
+        if rate != 16000:
+            sample = bytes(4800)+audioop.ratecv(pcm,2,1,16000,rate,None)[0]+bytes(4800)
+        result = recognize_choice(model,sample,GRAMMAR,threshold=.78)
+        if result:
+            if result not in COMMANDS:
+                return 'clarify' if result in GUARDS+HOLD else ''
+            if result in REVISIONS:
+                # Require a recognizable self-correction and a matching direction.
+                if not any(marker in text.split() for marker in ('wait','actually','scratch','make')):
+                    # An unclear suffix might be a correction. Never play the first
+                    # ending on this evidence. Ask the caller for a clean choice.
+                    return 'clarify'
+                corrected = interpret(result)
+                if not corrected or not corrected[0]:
+                    return ''
+                tail = text.split('actually')[-1] if 'actually' in text else ''
+                heard = interpret(tail)
+                if heard and heard[0] and heard[0] != corrected[0]:
+                    return 'clarify'
+            elif decision:
+                # The ending word alone is insufficient when a prefix is unclear.
+                # Check the complete phrase independently against both grammars.
+                goal = interpret(result)
+                if (not goal or decision[0] or len(text.split()) != 2
+                        or text.split()[-1] != goal[0] or len(pcm)>54000):
+                    return ''
+                confirm = recognize_choice(model,bytes(6400)+pcm+bytes(9600),
+                                           DIRECTIONS+POLITE+GUARDS+HOLD,threshold=.8)
+                if confirm != result:
+                    return ''
+            if len(text.split()) <= len(result.split())+1:
+                return result
+            if len(text.split())==len(result.split())+2 and len(pcm)<72000 and not decision:
+                confirm = recognize_choice(model,bytes(6400)+pcm+bytes(9600),
+                                           DIRECTIONS+POLITE+GUARDS+HOLD,threshold=.8)
+                if result==confirm:
+                    return result
+            return ''
+    return ''
+
+
+def corroborate(model, pcm, text, narrow):
+    # A single word from the small grammar can be a truncated command.
+    # Require a second, longer phrase with the same meaning. Never override
+    # a question, a refusal, a reason, or two competing choice words.
+    words = text.split()
+    if (len(pcm)>64000 or not 1 <= len(words) <= 3 or NEGATIVE.search(text)
+            or UNCERTAIN.search(text) or '?' in text or len(INTENT.findall(text))>1
+            or set(words).intersection({'is','are','can','but','how','when','who','because',
+                                        'cancel','erase','record','help','stop','unless','instead'})):
+        return ''
+    candidate = interpret(narrow)
+    if not candidate or not candidate[0]:
+        return ''
+    full = interpret(text)
+    if full and full[0]:
+        return ''
+    if full and (len(words)!=2 or words[-1]!=candidate[0]):
+        return ''
+    phrase = recognize_choice(model,pcm,GRAMMAR,threshold=.80)
+    if phrase in GUARDS+HOLD:
+        return 'clarify'
+    if phrase in DIRECTIONS+POLITE and interpret(phrase)[0]==candidate[0]:
+        return phrase
+    return ''
+
+
 class SeatDecoder:
     """One provisional result per utterance. Only reuse an exact audio match."""
     SHORT_LIMIT = 54_400  # 1.7 seconds at 16 kHz, signed 16-bit
@@ -60,6 +163,26 @@ class SeatDecoder:
         self.expected = self.result = None
         self.attempted = False
         self.latest = None
+        self.constrained = None
+        self.stream_choices = short_model is not None
+        self.consumed = 0
+
+    def feed_choices(self, pcm, final):
+        # Process the refusal grammar on the same worker as open speech.
+        # Avoid decoding the whole command again after the caller stops.
+        from vosk import KaldiRecognizer
+        choices = ENDINGS + REFUSALS
+        if self.constrained is None:
+            self.constrained = KaldiRecognizer(self.model, 16000, json.dumps([*choices, '[unk]']))
+            self.constrained.SetWords(True)
+            self.constrained.AcceptWaveform(bytes(6400))
+        self.constrained.AcceptWaveform(pcm[self.consumed:])
+        self.consumed = len(pcm)
+        if final:
+            self.constrained.AcceptWaveform(bytes(9600))
+            result = choice_result(self.constrained, choices)
+            self.constrained = None
+            return result
 
     def advance(self, pcm, complete):
         if self.expected is not None:
@@ -67,17 +190,25 @@ class SeatDecoder:
                 return
             # A breath, correction or continued speech invalidates the prediction.
             self.expected = self.result = None
+            self.stream_choices = False
             self.open = PartialTranscript(self.model)
         if len(pcm) > self.SHORT_LIMIT and self.open.model is not self.model:
             self.open = PartialTranscript(self.model)
         if complete and not self.attempted:
             self.attempted = True
             raw = self.open.feed(pcm, final=True)
-            narrow = recognize_choice(self.model, bytes(6400)+pcm+bytes(9600), ENDINGS+REFUSALS)
+            narrow = (self.feed_choices(pcm,True) if self.stream_choices and len(pcm)<=self.SHORT_LIMIT
+                      else recognize_choice(self.model, bytes(6400)+pcm+bytes(9600), ENDINGS+REFUSALS))
             self.result = raw, narrow
             self.expected = pcm
         else:
             self.open.feed(pcm)
+            # Wait for 250 ms before allocating a second decoder for a fragment.
+            if self.stream_choices and 8000 <= len(pcm) <= self.SHORT_LIMIT and len(pcm)>self.consumed:
+                self.feed_choices(pcm,False)
+            elif len(pcm)>self.SHORT_LIMIT:
+                self.constrained = None
+                self.stream_choices = False
 
     def finish(self, pcm):
         if self.expected == pcm:
@@ -85,7 +216,11 @@ class SeatDecoder:
         decoder = self.open
         if self.expected is not None or (len(pcm)>self.SHORT_LIMIT and decoder.model is not self.model):
             decoder = PartialTranscript(self.model)
-        return decoder.feed(pcm, final=True), None
+        text = decoder.feed(pcm, final=True)
+        if (self.expected is None and self.stream_choices and self.constrained is not None
+                and self.consumed <= len(pcm) <= self.SHORT_LIMIT):
+            return text, self.feed_choices(pcm,True)
+        return text, None
 
 
 def seat_voice(call, listener, audio):
@@ -111,10 +246,20 @@ def seat_voice(call, listener, audio):
             if not narrow and call.cue and text == 'no known' and len(pcm) < 48000:
                 # Shift the frame boundary, keeping the same refusal grammar and threshold.
                 narrow = recognize_choice(listener.model, bytes(3360)+pcm+bytes(6400), choices + negatives)
-            if not narrow and call.cue and len(pcm) <= 80000 and len(text.split()) <= 6:
-                aliases = ('take the train', 'catch the train', 'keep broadcasting',
-                           'i think you should go home', 'i think you should stay')
-                narrow = recognize_choice(listener.model, pcm, choices + aliases + negatives)
+            if (call.cue and narrow in ENDINGS and
+                    (len(text.split())>len(narrow.split()) or interpret(text)==('', ''))):
+                complete = corroborate(listener.model,pcm,text,narrow)
+                if complete == 'clarify':
+                    return call.say(CLARIFY)
+                if complete:
+                    text = narrow = complete
+            if not narrow and call.cue:
+                rescue = command_pass(listener.model,pcm,text)
+                if rescue == 'clarify':
+                    return call.say(CLARIFY)
+                if rescue:
+                    text = rescue
+                    narrow = rescue
             # An alternative pronunciation can rescue a short miss. A longer
             # sentence, a refusal or a question must never be reduced to a guess.
             if (not narrow and call.cue and 0 < len(text.split()) <= 2 and len(pcm) < 60000
@@ -148,7 +293,7 @@ def seat_voice(call, listener, audio):
             return cast(call, borrowed=True)
         return call.say('Press two to replace this take with studio knocks.')
     if not text or not call.cue:
-        return call.say(CHOICE if call.cue else OFFER)
+        return call.say(seat_replies.vary(call,seat_replies.REPAIR) if call.cue else OFFER)
     if text in ('stop', 'cut'):
         return call.direct('stop')
     if text in ('replay', 'play it again'):
@@ -158,6 +303,11 @@ def seat_voice(call, listener, audio):
     if text in ('help', 'record', 'record my sound', 'record ambience'):
         return call.say('One records three seconds. Two borrows. Zero erases. '+CHOICE)
     decision = interpret(text)
+    if (isinstance(listener,Listener) and decision and decision[0] and decision[1]
+            and not phrases(decision[1]) and not re.search(r'\b(because|since|so that)\b',text)):
+        # An ungrounded trailing fragment can be a badly decoded change of mind.
+        # A second instruction must never accidentally become the first one's reason.
+        return call.say(CLARIFY)
     if previous_topic and decision and decision[0] and not decision[1]:
         call.seat = replace(call.seat, pending_topic=previous_topic)
     if decision is None and ' because ' in text and not NEGATIVE.search(text):
@@ -174,8 +324,12 @@ def seat_voice(call, listener, audio):
     if len(text) > 160 or text.startswith(('seat ', 'cast ')):
         return call.say(CHOICE)
     if isinstance(listener, Listener) and not text.startswith((
-            'who ', 'what ', 'when ', 'how ', 'why ', 'where ', 'can ', 'tell ', 'i am ')):
-        return call.say(CHOICE)
+            'what scene', 'which scene', 'what is the scene', 'what are we making', 'what is our scene',
+            'what object', 'what prop', 'what was my prop', 'why that sound','why those knocks',
+            'what does my sound mean','what is my cue','what was my cue','i have ')):
+        options = (seat_replies.BOUNDARY if text.startswith(('who ', 'what ', 'when ', 'how ',
+                   'why ', 'where ', 'tell ', 'can ')) else seat_replies.REPAIR)
+        return call.say(seat_replies.vary(call,options))
     # Keep free questions on the current take. Never dispatch studio commands.
     return call.converse(text)
 

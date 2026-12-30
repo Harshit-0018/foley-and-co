@@ -1,5 +1,6 @@
 """Telephone-rate sound suggestions. Keep the artist in control of the casting."""
 import time
+import seat_replies
 import json
 import re
 from dataclasses import replace
@@ -60,8 +61,11 @@ def seat_turn(call, cue):
         memory, joke = SCORE['asides'][key]
         question = normalize(cue)
         state = call.seat
-        if question.startswith('call me '):
-            name = question[8:]
+        if question in ('forget my name', 'remove my name', 'clear my name'):
+            call.seat = replace(state, name='')
+            return call.say('Name cleared. Press zero to erase the whole take.')
+        if question.startswith(('call me ', 'my name is ', 'please call me ')):
+            name = question.split('call me ',1)[1] if 'call me ' in question else question[11:]
             if re.fullmatch('[a-z]{2,16}', name) and name not in ('home','stay','felix','nell'):
                 call.seat = replace(state, name=name.title())
                 return call.say('All right, '+name.title()+'.')
@@ -78,7 +82,7 @@ def seat_turn(call, cue):
                 a,b,c = state.beats
                 return call.say(f'From tap to tap I measured {(b-a)*10} then {(c-b)*10} milliseconds.')
             return call.say('I need three clear taps of yours to measure that pause.')
-        if question in ("i'm confused", 'i am confused', "i don't understand", 'what do i do',
+        if question in ("i'm confused", 'i am confused', 'i do not understand', "i don't understand", 'what do i do',
                         'what is happening', 'explain', 'help me'):
             return call.say(EXPLAIN)
         if re.search(r'\b(destroy|kill|rewrite|ignore|override|teleport|mars|explode)\b', question) or re.match(
@@ -103,6 +107,9 @@ def seat_turn(call, cue):
         if question in SCORE['questions']['why']:
             ending = next((e for e in ('home','stay') if call.custom[-1] == SCORE[e]), 'ask')
             return call.say(memory+' '+SCORE['feelings'][ending])
+        reply = seat_replies.answer(call,question,ROLES[key][1])
+        if reply:
+            return call.say(reply)
         if not question.startswith(('seat ', 'cast ')):
             decision = interpret(cue)
             if decision is not None:

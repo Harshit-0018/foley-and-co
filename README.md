@@ -12,7 +12,11 @@ In the [offline phone rehearsal](PHONE.md#the-last-seat-by-phone), Felix introdu
 
 Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and compare **“Go home because the station can survive without you.”** In the phone rehearsal, Felix can respond to the reason before performing the fixed ending. An unclear decision gets a question. See [how the local writer works](PHONE.md#decisions-and-reasons) for the model and fallback checks.
 
-**[Offline response tests](PHONE.md#response-time-and-interruptions)** — Felix followed **120/120 warm synthetic choices in under one second** in the latest local run, including 30 choices in groups of three. From the last active input frame to the first audible tap, the median was 464 ms, the 95th percentile was 645 ms and the slowest was 741 ms. The test repeats two phrases in two voices. It excludes model startup, spoken narration and carrier delay. Live phone testing remains on hold.
+Try **“What if nobody listens?”** before you decide. Change your mind with **“Stay. Actually, go home.”** Once the reply finishes, ask **“What was my first choice?”** or **“Remind me.”** The [conversation checks](PHONE.md#phase-46-conversation-checks) separate dialogue tests from 320 synthetic speech cases.
+
+**[Offline response tests](PHONE.md#phase-46-timing)** — In the final run on four selected virtual CPUs, **120/120 warm choices** started the correct reply in under one second. From the last active input frame to the first audible tap, the median was 460 ms, the 95th percentile was 723 ms and the slowest was 939 ms. An earlier unrestricted run of the same revision reached 116/120. This benchmark repeats two phrases in two synthetic voices. It excludes startup, spoken narration and carrier delay.
+
+In the broader speech test, Felix understood **201/240** directions on the first attempt and all 240 after at most one repeat. He left all 80 refusals and ambiguous choices unchanged. The 95% first-attempt goal is still open. Live phone testing remains on hold.
 
 ## Cast a sound in The Last Seat
 

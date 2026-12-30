@@ -85,6 +85,11 @@ def recognize_choice(model, pcm, choices, *, threshold=.72):
     decoder = KaldiRecognizer(model,16000,json.dumps([*choices,'[unk]']))
     decoder.SetWords(True)
     decoder.AcceptWaveform(pcm)
+    return choice_result(decoder, choices, threshold)
+
+
+def choice_result(decoder, choices, threshold=.72):
+    """Apply the same full-phrase confidence rule to streamed and batch audio."""
     result=json.loads(decoder.FinalResult())
     text=result.get('text','')
     words=result.get('result',[])
