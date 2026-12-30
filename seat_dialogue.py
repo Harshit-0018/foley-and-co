@@ -40,7 +40,7 @@ NEGATIVE = re.compile(r"\b(?:not|never|no|cannot|dont|cant|wont|shouldnt|\w+n't|
 UNCERTAIN = re.compile(r"\b(?:maybe|perhaps|unsure|not sure|might|either|probably|undecided|"
                        r"i guess|i wonder|if|or|whether|what|why|would|could|should i|should you|can you)\b")
 LEAD = re.compile(r"(?:(?:please|felix|well|just|now|wait|actually|instead|i think|think|then|i say|"
-                  r"my vote is|my choice is|i recommend|i say you should|i really think|i think that|i suggest|i vote for|i choose|i want you to|i'd|you should|you must|"
+                  r"my gut says|i reckon|i really want you to|go ahead and|my vote is|my choice is|i recommend|i say you should|i really think|i think that|i suggest|i vote for|i choose|i want you to|i'd|you should|you must|"
                   r"you need to|you ought to|you have to|you better|let's|it's time to) )*")
 CLARIFY = 'I want to get this right. Say please go home or stay on air.'
 EXPLAIN = 'My sister saved me a seat for eleven years. Do I take it or keep broadcasting?'
@@ -50,14 +50,22 @@ def normalize(text):
     return ' '.join(re.findall("[a-z']+", text.lower().replace('’', "'")))
 
 
+FILLERS = re.compile(
+    r"^(?:(?:uh+|um+|erm|hmm+|okay|ok|hey felix|you know what|you know|well|"
+    r"honestly|to be honest|look|listen|all right|alright|felix|right|so) )+")
+REVISION = re.compile(
+    r"\b(?:actually|on second thoughts?|i changed my mind|scratch that|wait|make that|"
+    r"i mean|no wait|hang on|let me rephrase|i take that back|no sorry|sorry i meant)\b")
+
+
 def interpret(text):
     """Return None for conversation, an empty choice for ambiguity, else a decision."""
     words = normalize(text)
-    words = re.sub(r"^(?:(?:uh+|um+|erm|hmm+|okay|ok|hey felix|you know|well) )+", "", words)
+    words = FILLERS.sub("", words)
     # Only a complete replacement instruction can supersede an earlier direction.
-    parts = re.split(r'\b(?:actually|on second thoughts?|i changed my mind|scratch that|wait|make that|i mean|no wait)\b', words)
+    parts = REVISION.split(words)
     if len(parts) > 1 and INTENT.search(' '.join(parts[:-1])):
-        words = parts[-1].strip()
+        words = FILLERS.sub("", parts[-1].strip())
         if not INTENT.search(words):
             return '', ''
     if re.search(r"\b(?:not sure|don't know|changed my mind|just kidding|only joking|i reconsider|not convinced|cancel that|never mind|nevermind|or maybe|i guess|i suppose|i wonder|possibly|probably not|not ready|haven't decided)\b",words) and INTENT.search(words):

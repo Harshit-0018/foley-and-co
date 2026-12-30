@@ -281,6 +281,57 @@ def corroborate(model, pcm, text, narrow):
     return ''
 
 
+# Longer directions compete with refusals and questions on the same audio.
+EXTENDED = ('catch the last train', 'catch your last train', 'head back home',
+            'please catch the train', 'keep the radio on', 'keep the microphone on',
+            'finish the shift', 'finish your show', 'go back to your sister',
+            'keep the broadcast going', 'stay with your listeners', 'catch your train',
+            'get on the train', 'get on board', 'board the train', 'go and see your sister')
+ROOM_GRAMMAR = GRAMMAR + EXTENDED + VETO_WORDS
+
+
+def trailing_voice(pcm, end):
+    """Ignore a short final consonant and stationary noise after a narrow match."""
+    start = int((end + .16)*16000)*2
+    levels = [audioop.rms(pcm[i:i+640],2) for i in range(start,len(pcm)-639,640)]
+    floor = max(450, audioop.rms(pcm,2)*.55)
+    return sum(level>floor for level in levels)>=4
+
+
+def room_command(model, pcm, text, narrow):
+    """Require agreement on complete commands. Never repair an explicit veto."""
+    if (not text or '?' in text or not 18000<=len(pcm)<=96000 or len(text.split())>6
+            or text in HOLD or narrow in REFUSALS or UNCERTAIN.search(text)
+            or NEGATIVE.search(text) or len(INTENT.findall(text))>1
+            or re.search(r'\b(because|since|unless|but|who|how|where|when|tell|my|help|cancel|erase|record|repeat|replay|forget|instead|and|either|neither|between|both|quit|delete|cut|unsure|kidding|joking|stop|can|is|are)\b',text)):
+        return ''
+    decision = interpret(text)
+    if decision and decision[0]:
+        return ''
+    compact = compact_pause(pcm)
+    vote = None
+    for rate in (16000,18100,14400):
+        sample = audioop.ratecv(compact,2,1,16000,rate,None)[0]
+        heard = recognize_choice(model,bytes(4800)+sample+bytes(4800),ROOM_GRAMMAR,threshold=.78)
+        if not heard:
+            continue
+        if heard not in COMMANDS+EXTENDED:
+            return ''
+        goal = interpret(heard)
+        if not goal or not goal[0] or len(heard.split())<3:
+            return ''
+        if narrow and interpret(narrow)[0]!=goal[0] and heard not in REVISIONS:
+            return ''
+        if decision and not re.search(r'\b'+goal[0]+r'\b',text):
+            return ''
+        if vote and heard != vote:
+            return ''
+        if heard == vote:
+            return heard
+        vote = heard
+    return ''
+
+
 class SeatDecoder:
     """One provisional result per utterance. Only reuse an exact audio match."""
     SHORT_LIMIT = 54_400  # 1.7 seconds at 16 kHz, signed 16-bit
@@ -291,9 +342,30 @@ class SeatDecoder:
         self.expected = self.result = None
         self.attempted = False
         self.latest = None
+        self.buffer = b''
+        self.converted = b''
+        self.rate_state = None
         self.constrained = None
         self.stream_choices = short_model is not None
         self.consumed = 0
+        self.unmatched_tail = False
+
+    def resample(self, audio, padding=0):
+        """Convert only new input. Speculative silence never enters the live buffer."""
+        if not audio.startswith(self.buffer):
+            self.buffer = self.converted = b''
+            self.rate_state = None
+        chunk, self.rate_state = audioop.ratecv(audio[len(self.buffer):],2,1,RATE,16000,self.rate_state)
+        self.buffer = audio
+        self.converted += chunk
+        if padding:
+            silence, _ = audioop.ratecv(bytes(padding*320),2,1,RATE,16000,self.rate_state)
+            return self.converted + silence
+        return self.converted
+
+    def check_tail(self, pcm, words):
+        # Both narrow paths have 200 ms of leading padding.
+        self.unmatched_tail = trailing_voice(pcm, words[-1]['end']-.20)
 
     def feed_choices(self, pcm, final):
         # Process the refusal grammar on the same worker as open speech.
@@ -308,7 +380,8 @@ class SeatDecoder:
         self.consumed = len(pcm)
         if final:
             self.constrained.AcceptWaveform(bytes(9600))
-            result = choice_result(self.constrained, choices)
+            result = choice_result(self.constrained, choices,
+                                   inspect_words=lambda words: self.check_tail(pcm, words))
             self.constrained = None
             return result
 
@@ -326,7 +399,8 @@ class SeatDecoder:
             self.attempted = True
             raw = self.open.feed(pcm, final=True)
             narrow = (self.feed_choices(pcm,True) if self.stream_choices and len(pcm)<=self.SHORT_LIMIT
-                      else recognize_choice(self.model, bytes(6400)+pcm+bytes(9600), ENDINGS+REFUSALS))
+                      else recognize_choice(self.model, bytes(6400)+pcm+bytes(9600), ENDINGS+REFUSALS,
+                                            inspect_words=lambda words: self.check_tail(pcm, words)))
             self.result = raw, narrow
             self.expected = pcm
         else:
@@ -341,6 +415,7 @@ class SeatDecoder:
     def finish(self, pcm):
         if self.expected == pcm:
             return self.result
+        self.unmatched_tail = False
         decoder = self.open
         if self.expected is not None or (len(pcm)>self.SHORT_LIMIT and decoder.model is not self.model):
             decoder = PartialTranscript(self.model)
@@ -369,8 +444,13 @@ def seat_voice(call, listener, audio):
         text = raw.lower().strip(' .!,')
         if isinstance(listener, Listener):
             negatives = REFUSALS if call.cue else ('do not borrow',)
+            tail = getattr(decoder, 'unmatched_tail', False) is True
             if narrow is None or not call.cue:
-                narrow = recognize_choice(listener.model, bytes(6400)+pcm+bytes(9600), choices+negatives)
+                def inspect(words):
+                    nonlocal tail
+                    tail = trailing_voice(pcm, words[-1]['end']-.20)
+                narrow = recognize_choice(listener.model, bytes(6400)+pcm+bytes(9600), choices+negatives,
+                                          inspect_words=inspect if call.cue else None)
             if not narrow and call.cue and text == 'no known' and len(pcm) < 48000:
                 # Shift the frame boundary, keeping the same refusal grammar and threshold.
                 narrow = recognize_choice(listener.model, bytes(3360)+pcm+bytes(6400), choices + negatives)
@@ -379,6 +459,9 @@ def seat_voice(call, listener, audio):
                 revised = second_opinion(listener.model,pcm,text,narrow)
                 if revised:
                     text = narrow = revised
+            if call.cue and narrow in ENDINGS and tail:
+                if text == narrow or not interpret(text) or not interpret(text)[0]:
+                    return call.say(CLARIFY)
             if (call.cue and narrow in ENDINGS and
                     (len(text.split())>len(narrow.split()) or interpret(text)==('', ''))):
                 complete = corroborate(listener.model,pcm,text,narrow)
@@ -386,6 +469,15 @@ def seat_voice(call, listener, audio):
                     return call.say(CLARIFY)
                 if complete:
                     text = narrow = complete
+            # Rechecking an already usable short choice adds a whole decoder
+            # pass after the endpoint. Leave the normal veto checks below intact.
+            unclear = (narrow in ENDINGS and (interpret(text)==('', '') or
+                       len(text.split())>len(narrow.split()) or len(pcm)>=64000))
+            if (call.cue and (not narrow or unclear)
+                    and getattr(listener,'short_model',None) is not None):
+                recovered = room_command(listener.model,pcm,text,narrow)
+                if recovered:
+                    text = narrow = recovered
             if not narrow and call.cue:
                 rescue = command_pass(listener.model,pcm,text)
                 if rescue == 'clarify':
@@ -507,10 +599,8 @@ class SeatStream(RehearsalStream):
                     # provisional result to the renderer or story state.
                     predict = bool(self.call.cue and padding and not decoder.attempted
                                    and len(audio)+padding*320 <= 32000
-                                   and audio.endswith(bytes(3*320)))
-                    if predict:
-                        audio += bytes(padding*320)
-                    pcm = audioop.ratecv(audio,2,1,RATE,16000,None)[0]
+                                   and audio.endswith(bytes(320)))
+                    pcm = decoder.resample(audio, padding if predict else 0)
                     if decoder.expected is not None and decoder.expected.startswith(pcm):
                         continue
                     if not predict and decoder.expected is None and len(pcm)<decoder.open.offset+4000:

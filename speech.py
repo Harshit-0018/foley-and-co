@@ -77,7 +77,7 @@ class Listener:
         return PartialTranscript(self.model).feed(pcm, final=True)
 
 
-def recognize_choice(model, pcm, choices, *, threshold=.72):
+def recognize_choice(model, pcm, choices, *, threshold=.72, inspect_words=None):
     """Second pass limited to reversible story directions, with an unknown-word path."""
     from vosk import KaldiRecognizer
     if not pcm or len(pcm) > 4*32000:
@@ -85,15 +85,17 @@ def recognize_choice(model, pcm, choices, *, threshold=.72):
     decoder = KaldiRecognizer(model,16000,json.dumps([*choices,'[unk]']))
     decoder.SetWords(True)
     decoder.AcceptWaveform(pcm)
-    return choice_result(decoder, choices, threshold)
+    return choice_result(decoder, choices, threshold, inspect_words=inspect_words)
 
 
-def choice_result(decoder, choices, threshold=.72):
+def choice_result(decoder, choices, threshold=.72, *, inspect_words=None):
     """Apply the same full-phrase confidence rule to streamed and batch audio."""
     result=json.loads(decoder.FinalResult())
     text=result.get('text','')
     words=result.get('result',[])
     if text in choices and words and min(w['conf'] for w in words)>=threshold:
+        if inspect_words and 'end' in words[-1]:
+            inspect_words(words)
         return text
     return ''
 

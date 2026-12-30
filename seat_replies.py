@@ -37,6 +37,13 @@ def vary(call, options):
 
 def answer(call, words, role):
     state = call.seat
+    if words in ('do you remember why', 'why did i pick that', 'what was my reasoning'):
+        return state.line if state.reason and state.line else 'I have no reason from you yet.'
+    if words in ('what if i pick the other one', 'what about the other ending',
+                 'what would happen instead', 'what about the other choice'):
+        if not state.choice:
+            return 'Home puts me beside Nell. Staying keeps my voice on the radio.'
+        return vary(call, AIR_CASE if state.choice == 'home' else HOME_CASE)
     if words in ('what happened before', 'what did i choose before', 'what was my first choice',
                  'what did i say first', 'did i change my mind', 'what was my previous choice'):
         if not state.choice:
@@ -52,7 +59,7 @@ def answer(call, words, role):
         owner = 'your sound' if call.source == 'mic' else 'my studio knocks'
         decision = 'You chose '+state.choice+'.' if state.choice else 'Home or stay?'
         return (name+owner+' became '+role+'. '+decision+' '+state.line).strip()
-    if words in ('change my mind','i changed my mind','wait','hold on','hang on','one second',
+    if words in ('what happens if i change my mind', 'let me rephrase', 'i take that back', 'change my mind','i changed my mind','wait','hold on','hang on','one second',
                  'scratch that','let me think','give me a second','can i change my mind',
                  'can i try again','can we change the ending','can we try the other ending'):
         return ('I still have your '+state.choice+' ending. Say home or stay to change it.'
@@ -60,7 +67,7 @@ def answer(call, words, role):
     if words in ('what if i do nothing','what if i say nothing','do i have to choose',
                  'can i skip this','can i just listen','what if i cannot decide'):
         return 'I can wait. Press three to hear this take again, or zero to erase it.'
-    if words in ('i am nervous','i am scared','i am worried','i feel nervous',"i'm nervous",
+    if words in ("i'm torn", 'i am torn', 'i need a minute', 'i am nervous','i am scared','i am worried','i feel nervous',"i'm nervous",
                  "i'm scared",'i feel lost','this is hard','i miss my sister','i feel lonely'):
         return vary(call, ("I'm here. We can take this slowly. Tell me when you're ready.",
                            "We have time. I'll keep you company while you think."))

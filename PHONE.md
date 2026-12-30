@@ -75,7 +75,7 @@ The Seat line waits for 420 ms of quiet after a typical command and 580 ms after
 Run these separately on an idle machine. The speech probe needs the installed Vosk model and FFmpeg with Flite.
 
 ```sh
-python -m unittest test_phase44 test_phase45 test_phase46 test_phase47
+python -m unittest test_phase44 test_phase45 test_phase46 test_phase47 test_phase48
 python seat_stress_check.py
 python seat_speech_timing.py
 python seat_speech_timing.py --concurrent
@@ -85,6 +85,51 @@ python seat_speech_timing.py --suite
 The stress probe shares three render slots across 34 batches of three synthetic choices. It interrupts each reply at the first audible frame, injects a stale mark, erases the take and checks for late output. The speech probe sends two Flite voices saying “go home” and “stay on air” in paced 8 kHz mu-law frames. It measures from the last active input frame to the first audible reply and checks which sound follows the original taps. It counts misses separately and excludes one initial trial. Both probes use a silent stand-in for narration. The concurrent speech run shares one listener and a three-slot render budget across ten groups of three independent streams. These checks exclude network and handset delays.
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
+
+#### Phase 48 under CPU load
+
+During a call, Felix now resamples only the new input frames. The speculative silence used to anticipate a pause stays out of that buffer. A unit test checks the incremental result byte for byte against converting the whole recording, including when the caller resumes speaking.
+
+Try “Honestly, I reckon you should go home” or “Go home, hang on, um, stay on air.” Follow with “What if I pick the other one?” to hear the alternative without changing the cut. The dialogue tests include 100 combinations of conversational prefixes and commands. These use text and do not measure how accurately a microphone captures spontaneous speech.
+
+On Linux with four available logical CPUs, run each command separately. Substitute four allowed CPU IDs for the ones below. Install the [speech fixtures](#phase-46-conversation-checks) first.
+
+```sh
+taskset -c 1,2,4,7 python seat_load_check.py --accuracy
+taskset -c 0,3,6,8 python seat_load_check.py
+taskset -c 4,5,7,8 python seat_load_check.py --background-nice 10
+python seat_field_check.py
+```
+
+Three background processes continuously resample and mix audio. They run at the same priority as speech by default. The third command lowers only the background workers’ priority by 10 nice points. Use `nice -n 10` when launching noninteractive audio jobs alongside the server on Linux to apply that policy. This leaves the live service at its normal priority. Each probe shares the same four logical CPUs with those workers. The harness divides the workers’ combined process CPU time by four times the elapsed wall time. It rejects a failed worker or a background share below 50%. This measures contention on one host. It does not simulate a carrier or guarantee a response time on a different host.
+
+| Existing probe | Result under load | Background CPU share |
+| --- | --- | --- |
+| 240 directions plus 80 controls | 230/240 first attempts (95.83%), 240/240 after one clarification, 80/80 held | 68.5% |
+| 120 warm choices | 120/120 under one second, zero deadlines missed | 74.0% |
+
+The accuracy probe used two decoding workers. Before the final optimization a separate run without the three background workers scored 230/240 (95.83%) on first attempts. Both runs resolved 37/40 corrections on the first attempt, with three clarifications. No direction was inverted. The latency probe separately replays two commands in two voices, using four groups of 30 warm turns. The second group runs three calls at once. Each group excludes one cold turn. The clock runs from the last active frame to the first audible Foley tap, with the selected branch checked in the audio. It excludes model startup, spoken narration and network transit.
+
+Two development runs missed the timing target. With equal priority, 118/120 were under one second (maximum 1,062 ms, 73.8% background CPU). Lowering worker priority alone yielded 113/120 (one clarification, maximum 1,413 ms, 71.2% background CPU). Both used CPUs 0, 3, 6 and 8.
+
+The final version skips extra phrase recovery when a short choice can already follow the normal validation path. After the endpoint detector has observed at least three quiet frames, one final frame of digital silence allows speculative decoding. The completed input must still match byte for byte before playback. For the final timing run, we picked four CPUs with lower recent Linux steal time and used the same three background jobs with a +10 nice adjustment. Host conditions varied, so the runs do not isolate the impact of any one change.
+
+The final median was **426.5 ms**, the 95th percentile **588 ms** and the slowest response **686 ms**. All four groups passed 30/30. The three-caller group had a 424.5 ms median and a 586 ms 95th percentile. These figures describe the tested configuration. They do not establish a worst-case bound under arbitrary CPU contention.
+
+#### Two additional voices
+
+The extra 96 cases use Flite AWB and Kal, absent from the earlier matrix. Each speaks 12 directions and four controls in clean audio and with low rumble plus filtered noise at 18 and 12 dB signal-to-noise ratios. The signal passes through the 8 kHz mu-law pipeline. The same examples were used for diagnosis and retesting, so this is a regression set. There are no recordings from human callers.
+
+| Additional cases | Phase 47 | Phase 48 |
+| --- | --- | --- |
+| AWB first attempts | 28/36 | 32/36 |
+| Kal first attempts | 14/36 | 15/36 |
+| All first attempts | 42/72 | 47/72 (65.28%) |
+| Mid-sentence corrections within those directions | 5/12 | 7/12 |
+| Wrong endings | 2 | 0 |
+| Refusals and ambiguous choices held | 24/24 | 24/24 |
+
+The additional voices fall short of 95%. Kal accounts for 21 of the 25 unresolved directions. The two earlier errors came from “go home, wait, stay.” Felix now checks for more voiced audio after the narrow decoder's final word and can ask again instead of playing the first ending. For unclear longer commands, two readings at different speeds must agree before the new recovery path accepts a direction. Press **5** for home or **6** to stay if speech remains unclear.
 
 #### Phase 47 speech accuracy
 

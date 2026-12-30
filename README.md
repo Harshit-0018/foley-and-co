@@ -14,9 +14,9 @@ Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and 
 
 Try **“What if nobody listens?”** before you decide. Change your mind with **“Stay. Actually, go home.”** Once the reply finishes, ask **“What was my first choice?”** or **“Remind me.”** The [conversation checks](PHONE.md#phase-46-conversation-checks) separate dialogue tests from 320 synthetic speech cases.
 
-**[Offline response tests](PHONE.md#phase-47-timing)** — In the final controlled run, all **120/120 warm choices** started the correct reply in under one second. From the last active input frame to the first audible tap, the median was 427 ms, the 95th percentile was 588 ms and the slowest was 637 ms. Four earlier runs on a busy host reached 83–112 out of 120. The speed test repeats two phrases in two synthetic voices and excludes model startup, spoken narration and carrier delay.
+**[Phase 48 offline results](PHONE.md#phase-48-under-cpu-load)** · All **120/120 warm choices** started the correct Foley reply in under a second in the final run. Three lower-priority audio jobs used 74% of four shared CPUs. Median response time was **426.5 ms**, the 95th percentile was **588 ms** and the maximum was **686 ms**. Earlier runs reached 118/120 and 113/120. The test measures the first audible tap after the last active input frame for two commands in two synthetic voices. It excludes startup, spoken narration and carrier delays.
 
-In the [320-case speech test](PHONE.md#phase-47-speech-accuracy), Felix understood **230/240 directions (95.83%)** on the first attempt, including 37/40 mid-sentence corrections. The other ten needed one repeat. He left all 80 refusals and ambiguous choices unchanged. These are synthetic regression tests. Live phone testing remains on hold.
+In a separate loaded test, Felix understood **230/240 directions (95.83%)** on the first attempt, including 37/40 mid-sentence corrections. Ten took one clarification. He held all 80 refusals and ambiguous choices. [Two additional synthetic voices](PHONE.md#two-additional-voices) proved harder across clean and noisy audio. Felix got 47/72 directions right on the first try and chose no wrong endings. Live phone testing remains on hold.
 
 ## Cast a sound in The Last Seat
 
