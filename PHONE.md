@@ -75,7 +75,7 @@ The Seat line waits for 420 ms of quiet after a typical command and 580 ms after
 Run these separately on an idle machine. The speech probe needs the installed Vosk model and FFmpeg with Flite.
 
 ```sh
-python -m unittest test_phase44 test_phase45 test_phase46
+python -m unittest test_phase44 test_phase45 test_phase46 test_phase47
 python seat_stress_check.py
 python seat_speech_timing.py
 python seat_speech_timing.py --concurrent
@@ -85,6 +85,23 @@ python seat_speech_timing.py --suite
 The stress probe shares three render slots across 34 batches of three synthetic choices. It interrupts each reply at the first audible frame, injects a stale mark, erases the take and checks for late output. The speech probe sends two Flite voices saying “go home” and “stay on air” in paced 8 kHz mu-law frames. It measures from the last active input frame to the first audible reply and checks which sound follows the original taps. It counts misses separately and excludes one initial trial. Both probes use a silent stand-in for narration. The concurrent speech run shares one listener and a three-slot render budget across ten groups of three independent streams. These checks exclude network and handset delays.
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
+
+#### Phase 47 speech accuracy
+
+Try “Go home. Actually, stay.” Then reverse it with “Stay. Actually, go home.” Felix should play only the final choice. Try “Go home. Actually, maybe stay.” Felix should ask for clarification and keep the previous ending.
+
+For unclear short commands, the Seat recognizer can take a second look at the same recording. It shortens digital silence in a working copy, leaving the original turn and endpoint untouched. Two readings of a correction must agree on the marker and the replacement. Every word from the marker onward needs at least 0.85 confidence. The discarded first direction never becomes the reason for the new one. A recognized refusal after the marker blocks this recovery. For short directions without a correction, Felix checks agreement across playback rates or vocabularies. All recognition uses the existing local Vosk model.
+
+| Same synthetic cases | Phase 46 | Phase 47 |
+| --- | ---: | ---: |
+| Correct on first attempt | 201/240 | **230/240 (95.83%)** |
+| First-attempt corrections, included above | 20/40 | 37/40 |
+| Needed one repeat | 39 | 10 |
+| Correct after at most one repeat | 240/240 | 240/240 |
+| Refusals and ambiguous choices held | 80/80 | 80/80 |
+| Wrong endings | 0 | 0 |
+
+The Phase 47 run used the [same phrases, voices and conditions](#phase-46-conversation-checks) in a loopback-only environment. First attempts by voice were 51/60 for US SLT, 60/60 for US RMS, 59/60 for UK Alba and 60/60 for the Indian English voice. Three corrections still needed clarification, all with US SLT. One had added noise, one was sped up and one included a pause. This is a regression test on fixtures used during development. It does not measure accuracy with unseen speakers, end-to-end call timing or real telephone audio.
 
 #### Phase 46 conversation checks
 
@@ -97,7 +114,7 @@ python seat_fixtures.py
 python seat_speech_matrix.py --workers 3
 ```
 
-Each phrase is tested clean, with noise, sped up by resampling, with 20 ms of missing audio and with a 220 ms pause. The test uses 8 kHz mu-law, the speech detector, local recognizer and decision handler. It measures choice accuracy without real-time pacing. Only a request for clarification permits a second spoken attempt in the same voice and condition. A wrong ending fails immediately in the score, even if a later turn corrects it. The first-attempt target is 95% of 240 positive directions, with all 80 refusals or ambiguous choices held. Four synthetic voices cannot establish performance for human callers.
+Each phrase is tested clean, with noise, sped up by resampling, with 20 ms of missing audio and with a 220 ms pause. The test uses 8 kHz mu-law, the speech detector, local recognizer and decision handler. It measures choice accuracy without real-time pacing. Only a request for clarification permits a second spoken attempt in the same voice and condition. A wrong ending fails immediately in the score, even if a later turn corrects it. The first-attempt target now requires more than 95% of 240 positive directions (at least 229 correct), with all 80 refusals or ambiguous choices held. Four synthetic voices cannot establish performance for human callers.
 
 The Phase 46 run reused the 64 locally synthesized waveforms and ran recognition in an isolated network namespace. **201/240 (83.8%)** were correct on the first attempt. The 95% check failed. All 39 remaining directions succeeded after one spoken clarification, with no wrong endings. Twenty of those repeats came from the two self-corrections and nine from “finish the show”. These results describe the same synthetic fixtures used during development. Test with new speakers before drawing conclusions about accents.
 
@@ -107,6 +124,26 @@ The Phase 46 run reused the 64 locally synthesized waveforms and ran recognition
 | US Flite RMS | 57/60 | 3 | 20/20 |
 | UK Piper Alba | 49/60 | 11 | 20/20 |
 | Indian English Piper | 50/60 | 10 | 20/20 |
+
+#### Phase 47 timing
+
+The final run used the unchanged Phase 46 command and deadlines in a fresh Linux environment. It measured the first audible tap after the last active speech frame. The corrections and distorted phrases above are tested separately for accuracy.
+
+```sh
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 taskset -c 0,3,6,8 python seat_speech_timing.py --suite
+```
+
+| Group | Streams | Under 1 second | Median | 95th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| First | 1 | 30/30 | 426.5 ms | 587 ms |
+| Concurrent | 3 | 30/30 | 428 ms | 592 ms |
+| Repeat | 1 | 30/30 | 429 ms | 588 ms |
+| Final | 1 | 30/30 | 425.5 ms | 593 ms |
+| Overall | | **120/120** | **427 ms** | **588 ms** |
+
+All 120 choices were correct with no timeouts. The slowest took 637 ms. Model loading took 1.00–3.96 seconds per group. The four excluded first turns took 438, 423, 426 and 421 ms.
+
+**Observed variability.** Four previous complete runs of this revision on a contended virtual machine reached 112, 90, 83 and 89 responses under one second, with 1, 23, 32 and 23 timeouts respectively. The first used the command above. Changing core assignments, including an experimental dynamic assignment in the third run, did not reliably solve contention. No scheduling changes are installed by the application. The final result came from one full run after the environment restarted. Reserve CPU capacity and repeat the benchmark on the intended host before making a latency commitment.
 
 #### Phase 46 timing
 

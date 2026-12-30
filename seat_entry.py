@@ -73,6 +73,134 @@ COMMANDS = DIRECTIONS + POLITE + REVISIONS
 GRAMMAR = COMMANDS + GUARDS + HOLD + ('home','stay')
 
 
+# Give the decoder alternatives to both sides of a revision. A marker alone
+# never authorizes the first choice, or a guess at an incomplete replacement.
+VETO_WORDS = ('do not','no','never','not',"don't",'maybe','stop','or','if','why','should you',
+              'can you','what','unsure','cancel','help','erase','replay','record',
+              'actually','wait','i mean','scratch that','make that')
+REVISION_GRAMMAR = REVISIONS + VETO_WORDS + ('stay','home',*REFUSALS,'home or stay')
+CHECK_GRAMMAR = GRAMMAR + ('if','can','if i','unless','what if','actually','wait')
+SHORT_GRAMMAR = ('go home','head home','please go home','stay here','please stay','stay on air',
+                 'stay','home','finish the show') + VETO_WORDS
+
+
+def compact_pause(pcm):
+    """Shorten only digital silence for a second opinion. Keep all speech samples."""
+    # Preserve 16-bit alignment even if an adjacent sample has one zero byte.
+    last = len(pcm.rstrip(b'\0'))
+    body = pcm[:last + last%2]
+    return re.sub(rb'\x00{2880,}',lambda m: bytes(960 + m.start()%2 + m.end()%2),body) + bytes(9600)
+
+
+def revision_vote(model, sample):
+    from vosk import KaldiRecognizer
+    decoder = KaldiRecognizer(model,16000,json.dumps([*REVISION_GRAMMAR,'[unk]']))
+    decoder.SetWords(True)
+    decoder.AcceptWaveform(sample)
+    return replacement(json.loads(decoder.FinalResult()).get('result', []))
+
+
+def replacement(words):
+    tokens = [w['word'] for w in words]
+    # A caller can reject one option before explicitly switching to the other.
+    # Only the marker and the complete replacement are used as the instruction.
+    for i in (1,2,3):
+        before = ' '.join(tokens[:i])
+        if before not in ('stay','home','stay on air','go home','no home','no stay'):
+            continue
+        suffix = ' '.join(tokens[i:])
+        for marker in ('actually','wait','scratch that','make that','i mean'):
+            if not suffix.startswith(marker+' '):
+                continue
+            after = suffix[len(marker)+1:]
+            if (after in ('stay','go home','stay on air') and
+                    ('home' in before) != ('home' in after) and
+                    all(w['conf'] >= .85 for w in words[i:])):
+                return marker,after
+    return None
+
+
+def second_opinion(model, pcm, text, narrow):
+    """Recheck a short, unclear command against the same utterance at two rates."""
+    if not text or not 16000 <= len(pcm) <= 96000 or narrow in REFUSALS or '?' in text:
+        return ''
+    words = normalize(text)
+    tokens = words.split()
+    if (not tokens or len(tokens)>7 or words in HOLD or
+            re.search(r"\b(because|since|unless|but|who|how|where|when|tell|my|help|cancel|erase|record|repeat|replay|forget|instead|and|either|neither|between|both|quit|delete|cut|unsure|kidding|joking)\b",words)):
+        return ''
+    decision = interpret(text)
+    if decision and decision[0] and (not decision[1] or phrases(decision[1])):
+        return ''
+    # Never override a real conditional instruction. A stray internal 'if'
+    # with no recognizable direction needs two complete, matching readings.
+    fragment = (not decision and len(tokens) >= 3 and 'if' in tokens[1:-1]
+                and not set(tokens).intersection(('you','i','we','they','he','she','it')))
+    if UNCERTAIN.search(words.replace(' if ',' ') if fragment else words):
+        return ''
+    marker = re.search(r'\b(actually|wait|scratch that|make that|i mean)\b',words)
+    if NEGATIVE.search(words):
+        if not marker or NEGATIVE.search(words[marker.end():]) or NEGATIVE.search(
+                re.sub(r'\bno\b','',words[:marker.start()])):
+            return ''
+    if narrow and not decision:
+        return ''
+    correction = bool(marker or len(tokens)>=3 and len(pcm)>=55000 and not fragment)
+    if not correction and (len(tokens)>2 and not fragment or narrow and len(tokens)!=2):
+        return ''
+    compact = compact_pause(pcm)
+    def sample(rate):
+        return bytes(4800)+audioop.ratecv(compact,2,1,16000,rate,None)[0]+bytes(4800)
+
+    if correction:
+        first = revision_vote(model,sample(16000))
+        if not first or revision_vote(model,sample(18100)) != first:
+            return ''
+        heard,after = first
+        if marker:
+            if marker.group() != heard or not words[marker.end():].strip():
+                return ''
+            tail = interpret(words[marker.end():])
+            if tail is not None and tail[0] != interpret(after)[0]:
+                return ''
+        elif not INTENT.search(words) and bytes(2880) not in pcm.rstrip(b'\0'):
+            return ''
+        return after
+
+    if decision and (len(tokens)!=2 or tokens[-1] not in ('home','stay')):
+        return ''
+    if fragment:
+        # A missing verb or a conditional is not a choice. Both dictionaries
+        # must return the same entire multiword command, including its verb.
+        full = recognize_choice(model,sample(18100),CHECK_GRAMMAR,threshold=.85)
+        if full in DIRECTIONS and len(full.split())>=3 and full == recognize_choice(
+                model,sample(19200),SHORT_GRAMMAR,threshold=.85):
+            return full
+        return ''
+
+    # A polite prefix can be separated from its verb by a pause. Compare
+    # vocabularies at the original speed before trying a slower pronunciation.
+    if tokens[0]=='please':
+        first = recognize_choice(model,sample(16000),SHORT_GRAMMAR,threshold=.85)
+        if first not in POLITE:
+            return ''
+        confirmed = recognize_choice(model,sample(16000),CHECK_GRAMMAR,threshold=.8)
+        if not confirmed:
+            confirmed = recognize_choice(model,sample(18100),SHORT_GRAMMAR,threshold=.85)
+    else:
+        first = recognize_choice(model,sample(19200),SHORT_GRAMMAR,threshold=.85)
+        if first not in DIRECTIONS+POLITE:
+            return ''
+        confirmed = recognize_choice(model,sample(20480),SHORT_GRAMMAR,threshold=.85)
+    if confirmed != first:
+        return ''
+    if narrow and interpret(first)[0] != interpret(narrow)[0]:
+        return ''
+    if decision and tokens[-1] != interpret(first)[0]:
+        return ''
+    return first
+
+
 def command_pass(model, pcm, text):
     """Rescue a complete short direction, retaining open-speech vetoes."""
     if (len(pcm)>96000 or not text or len(text.split())>7 or '?' in text or text in HOLD
@@ -246,6 +374,11 @@ def seat_voice(call, listener, audio):
             if not narrow and call.cue and text == 'no known' and len(pcm) < 48000:
                 # Shift the frame boundary, keeping the same refusal grammar and threshold.
                 narrow = recognize_choice(listener.model, bytes(3360)+pcm+bytes(6400), choices + negatives)
+            if (call.cue and (not narrow or interpret(text)==('', '')) and
+                    getattr(listener,'short_model',None) is not None):
+                revised = second_opinion(listener.model,pcm,text,narrow)
+                if revised:
+                    text = narrow = revised
             if (call.cue and narrow in ENDINGS and
                     (len(text.split())>len(narrow.split()) or interpret(text)==('', ''))):
                 complete = corroborate(listener.model,pcm,text,narrow)

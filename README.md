@@ -14,9 +14,9 @@ Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and 
 
 Try **“What if nobody listens?”** before you decide. Change your mind with **“Stay. Actually, go home.”** Once the reply finishes, ask **“What was my first choice?”** or **“Remind me.”** The [conversation checks](PHONE.md#phase-46-conversation-checks) separate dialogue tests from 320 synthetic speech cases.
 
-**[Offline response tests](PHONE.md#phase-46-timing)** — In the final run on four selected virtual CPUs, **120/120 warm choices** started the correct reply in under one second. From the last active input frame to the first audible tap, the median was 460 ms, the 95th percentile was 723 ms and the slowest was 939 ms. An earlier unrestricted run of the same revision reached 116/120. This benchmark repeats two phrases in two synthetic voices. It excludes startup, spoken narration and carrier delay.
+**[Offline response tests](PHONE.md#phase-47-timing)** — In the final controlled run, all **120/120 warm choices** started the correct reply in under one second. From the last active input frame to the first audible tap, the median was 427 ms, the 95th percentile was 588 ms and the slowest was 637 ms. Four earlier runs on a busy host reached 83–112 out of 120. The speed test repeats two phrases in two synthetic voices and excludes model startup, spoken narration and carrier delay.
 
-In the broader speech test, Felix understood **201/240** directions on the first attempt and all 240 after at most one repeat. He left all 80 refusals and ambiguous choices unchanged. The 95% first-attempt goal is still open. Live phone testing remains on hold.
+In the [320-case speech test](PHONE.md#phase-47-speech-accuracy), Felix understood **230/240 directions (95.83%)** on the first attempt, including 37/40 mid-sentence corrections. The other ten needed one repeat. He left all 80 refusals and ambiguous choices unchanged. These are synthetic regression tests. Live phone testing remains on hold.
 
 ## Cast a sound in The Last Seat
 

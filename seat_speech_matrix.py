@@ -117,6 +117,7 @@ def main():
     listener = Listener(seat=True)
     template(0)
     counts = Counter()
+    corrections = Counter()
     with ThreadPoolExecutor(args.workers) as pool:
         for voice in args.voices:
             render = synthesize(voice)
@@ -130,15 +131,18 @@ def main():
                     for result in pool.map(lambda x:evaluate(listener,x),samples):
                         print(json.dumps(result),flush=True)
                         group[result[3]] += 1
+                        if " actually " in words:
+                            corrections[result[3]] += 1
             counts.update(group)
             print(voice,dict(group),flush=True)
+    print('Corrections',dict(corrections),flush=True)
     print('Totals',dict(counts),flush=True)
     n = len(args.voices)*len(CONDITIONS)
     print('First attempt', counts['correct'], 'with one clarification', counts['correct']+counts['recovered'],
           'of', 12*n, 'held', counts['held'], 'of', 4*n)
     assert counts['held']==4*n
     assert not counts['wrong'], 'A spoken choice was inverted or made without a clear direction'
-    assert counts['correct'] >= .95*len(args.voices)*12*len(CONDITIONS), 'Below 95% spoken command target'
+    assert 100*counts['correct'] > 95*12*n, 'Spoken commands must exceed 95% on the first attempt'
 
 
 if __name__=='__main__':
