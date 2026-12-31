@@ -1,5 +1,6 @@
 """Grounded replies for The Last Seat. Questions never choose a branch."""
 import re
+from seat_dialogue import FILLERS, image
 
 
 HOME_CASE = (
@@ -35,7 +36,79 @@ def vary(call, options):
     return options[1] if call.info.get('lines') == [options[0]] else options[0]
 
 
+def reflection(choice, detail):
+    return choice + (' because you brought up '+detail if detail else '')
+
+
+def follow_up(call, words, role):
+    """Resolve indirect references against this take. No free text in callbacks."""
+    words = FILLERS.sub('', words)
+    state = call.seat
+    name = state.name+', ' if state.name else ''
+    current = state.choice
+    if re.fullmatch(r"(?:wait |hold on |hey |felix )?(?:let me finish|hear me out|back up|slow down|i wasn't done|i was still talking|that's not what i meant|that is not what i meant|sorry i interrupted you|can i interrupt)", words):
+        status = 'Your '+current+' ending is still here.' if current else 'The ending is still open.'
+        return name+"I'm listening. "+status+" Take it from there."
+    if re.fullmatch(r"(?:i feel |i am |i'm |this makes me |that makes me )(?:really |so |a little )?(?:sad|homesick|guilty|torn|lonely|uneasy|heartbroken|worried about nell|afraid for her)",words):
+        detail = {'home': 'I can sit beside Nell without saying a word.',
+                  'stay': 'I hear Nell at the other microphone. We can share the quiet.'}
+        return name+"We can take this slowly. "+detail.get(current, "I'll stay here while you think.")
+    if re.fullmatch(r"(?:i feel |i am |i'm |that makes me )(?:so |really )?(?:happy|relieved|hopeful|glad)",words):
+        return name+"I can breathe again too. "+(
+            "I can almost feel that warm seat." if current == 'home' else
+            "Two voices on the night shift." if current else "We still get to choose.")
+    # A topic can recur across turns. Match the latest mention first. Never
+    # interpolate the caller's question or treat a new topic as a prior fact.
+    topic = re.fullmatch(
+        r"(?:and|what about|did i mention|what did i say about|do you remember)"
+        r" (?:(?:my|the|that|our|your) )?([a-z]+)", words)
+    if topic and topic[1] not in ('listeners','nell','her','them','sound','rhythm'):
+        detail = image(topic[1])
+        if detail:
+            for when, choice, known in (
+                ('', current, image(state.reason)),
+                ('Before that, ', state.previous, state.previous_image),
+                ('At first, ', state.first, state.first_image),
+            ):
+                if choice and known == detail:
+                    line = when+'you connected '+known+' with the '+choice+' ending.'
+                    return name+line if name else line.capitalize()
+            if words.startswith(('did i mention', 'what did i say about')):
+                return "I don't remember that in the choices we made."
+    if re.fullmatch(
+        r"why did i (?:pick|choose|say) (?:that|it|that one) (?:first|originally|at first)|"
+        r"why did i (?:originally|first) (?:pick|choose|say) (?:that|it|that one)|"
+        r"what was my (?:first|original) reason", words):
+        if not state.first_image:
+            return "I don't have a detail from your first choice."
+        return name+'At first you chose '+reflection(state.first,state.first_image)+'.'
+    if words in ('what changed between the two','compare my choices','how did my reasons change',
+                 'what made me change my mind','what about before','and before that'):
+        if not state.previous:
+            return 'I have only one ending from you.' if current else 'We still have both endings open.'
+        return (name+'You chose '+reflection(state.previous,state.previous_image)+
+                '. Then you chose '+reflection(current,image(state.reason))+'.')
+    if words in ('what about her','and her','what about nell','would nell understand',
+                 'would nell understand that choice','how does she feel','and what about her'):
+        return {'home': "I can't speak for Nell. I can finally thank her in person.",
+                'stay': "Nell's answer is right there on the second microphone. Move over, little brother."
+                }.get(current, HOME_CASE[0])
+    if words in ('and them','what about them','and the listeners','what about the people listening'):
+        return {'home': 'Someone else gets to say good morning to my listeners.',
+                'stay': 'My listeners get two voices tonight. Nell and me.'}.get(current, AIR_CASE[0])
+    if re.fullmatch(r"(?:how|where) (?:does|did) (?:my sound|that sound|my rhythm|my take|it) (?:fit|come in|fit in|fit into)(?: (?:that choice|this ending|the ending|the story))?",words):
+        owner = 'Your sound' if call.source == 'mic' else 'My studio knocks'
+        return name+owner+' became '+role+'. '+{
+            'home': 'I hear it on my way to the train.',
+            'stay': 'I hear it just before Nell joins the show.'
+        }.get(current,'I hear it while I wait for your decision.')
+    return None
+
+
 def answer(call, words, role):
+    reply = follow_up(call, words, role)
+    if reply:
+        return reply
     state = call.seat
     if words in ('do you remember why', 'why did i pick that', 'what was my reasoning'):
         return state.line if state.reason and state.line else 'I have no reason from you yet.'

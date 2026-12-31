@@ -1,4 +1,5 @@
-"""Explicitly install two optional, test-only Piper voices. Never run by the server."""
+"""Explicitly install optional, test-only Piper voices. Never run by the server."""
+import argparse
 import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -20,6 +21,20 @@ VOICES = {
 }
 
 
+EXTRA = {
+    'ryan': (
+        'rhasspy/piper-voices', 'b35e8d70c72a6e090b48d2886a80bce91d8a9593',
+        'en/en_US/ryan/medium/en_US-ryan-medium',
+        '33b53106e049f68a51f014e4fa10bf5a04e0f7d6668692dc05228cc4554c1d71',
+        'd29061675e660113d51f81650e922134d94cab750271f9ce2bcb05121f925a60'),
+    'southern': (
+        'rhasspy/piper-voices', 'b35e8d70c72a6e090b48d2886a80bce91d8a9593',
+        'en/en_GB/southern_english_female/low/en_GB-southern_english_female-low',
+        'f2f37aed1b3a093476f719d1379ba0c0b1b1cf6f1ef99288e2ebf502971a07c3',
+        'a1af43310f8756161506e849a2863d342a98b0853af9e2437581d39e9922d0e5'),
+}
+
+
 def verify(path, digest):
     with path.open('rb') as src:
         if hashlib.file_digest(src,'sha256').hexdigest() != digest:
@@ -27,7 +42,7 @@ def verify(path, digest):
 
 
 def prepare(locale, *, install=False):
-    repo,revision,stem,model,config = VOICES[locale]
+    repo,revision,stem,model,config = (VOICES | EXTRA)[locale]
     for ext,digest in (('.onnx',model),('.onnx.json',config)):
         destination = ROOT/(locale+ext)
         if not destination.exists() and install:
@@ -52,6 +67,8 @@ def prepare(locale, *, install=False):
 
 
 if __name__ == '__main__':
-    for locale in VOICES:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--extra', action='store_true', help='install the independent test pair only')
+    for locale in (EXTRA if parser.parse_args().extra else VOICES):
         prepare(locale,install=True)
         print(locale,'verified')

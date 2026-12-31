@@ -420,6 +420,72 @@ class SeatDecoder:
         return text, None
 
 
+def corroborated(audio, options, allowed):
+    """Require two identical full readings with competing non-actions."""
+    try:
+        reader = seat_rescue.decoder(options + GRAMMAR + VETO_WORDS +
+                                     ('hold on', 'stay off air', 'go away'))
+        def reading(rate):
+            heard = seat_rescue.read(reader,audio,rate)
+            return re.sub(r'^stay on the air because ', 'stay on air because ', heard)
+        first = reading(16000)
+        if first in allowed and reading(17200) == first:
+            return first
+    except (ImportError, OSError, RuntimeError, ValueError):
+        pass
+    return ''
+
+
+def reason_command(audio, text):
+    """Check an unclear opening against a grounded suffix heard in open speech."""
+    words = normalize(text)
+    if (not 24000 <= len(audio) <= 56000 or '?' in text or NEGATIVE.search(words)
+            or UNCERTAIN.search(words) or len(words.split()) > 12
+            or re.search(r"\b(?:who|how|when|where|is|but|unless|stop|cut|record|erase|cancel|"
+                         r"wait|actually|instead|scratch|help|tell|repeat|please|can|should)\b", words)):
+        return ''
+    # Only recover a broken lead-in. Keep a usable decision or a competing
+    # instruction out of this path. Require part of the direction in open speech.
+    decision = interpret(words)
+    if decision and decision[0]:
+        return ''
+    match = re.fullmatch(r"(go [a-z]+|stay on [a-z]+|[a-z]+ on air) (?:because|[a-z]+ [a-z]+) (.+)", words)
+    if not match:
+        return ''
+    lead, reason = match.groups()
+    if (not phrases(reason) or INTENT.search(reason) or len(reason.split()) < 2
+            or not re.fullmatch('[a-z ]+',reason)):
+        return ''
+    expected = 'go home' if lead.startswith('go ') else 'stay on air'
+    if not words.startswith(lead+' because ') and not (
+            lead.endswith(' on air') and words.startswith(lead+' the ')):
+        return ''
+    suffix = ' because '+reason
+    candidate = expected+suffix
+    options = tuple(cmd+suffix for cmd in DIRECTIONS+GUARDS)
+    return corroborated(audio, options, (candidate,))
+
+
+def spoken_revision(audio, text):
+    # A leading "no" may retract the first choice. Never ignore a negative,
+    # uncertain or missing replacement, or infer a direction from a marker.
+    words = normalize(text)
+    if '?' in text or not 16000 <= len(audio) <= 48000:
+        return ''
+    match = re.fullmatch(r"(?:no )+(actually|wait) ([a-z]+)", words)
+    if not match or NEGATIVE.search(match[2]) or UNCERTAIN.search(match[2]):
+        return ''
+    if match[2] in HOLD+VETO_WORDS or seat_rescue.PROTECTED.search(match[2]):
+        return ''
+    choices = tuple(line for line in REVISIONS if ' '+match[1]+' ' in line)
+    heard = corroborated(audio, (), choices)
+    if heard:
+        tail = interpret(match[2])
+        if tail is None or tail[0] == interpret(heard)[0]:
+            return heard
+    return ''
+
+
 def seat_voice(call, listener, audio):
     """Only reversible choices use constrained recognition. No speech starts capture."""
     started = time.monotonic()
@@ -445,6 +511,11 @@ def seat_voice(call, listener, audio):
                     tail = trailing_voice(pcm, words[-1]['end']-.20)
                 narrow = recognize_choice(listener.model, bytes(6400)+pcm+bytes(9600), choices+negatives,
                                           inspect_words=inspect if call.cue else None)
+            if call.cue and not narrow and getattr(listener,'short_model',None):
+                full = reason_command(audio,text) or spoken_revision(audio,text)
+                if full:
+                    text = narrow = full
+                    tail = False
             if (call.cue and narrow not in negatives and getattr(listener,'short_model',None)
                     and (not narrow or tail or interpret(text)==('', '')
                          or len(text.split())>len(narrow.split()))):
@@ -599,9 +670,13 @@ class SeatStream(RehearsalStream):
                     decoder.latest = None
                     # Only speculate over digital silence. Never send the
                     # provisional result to the renderer or story state.
+                    # Longer directions often contain pauses. Require 200 ms
+                    # of digital silence before spending the single prediction
+                    # on one. finish() still requires a byte-for-byte match.
+                    size = len(audio)+padding*320
+                    quiet = 320 if size <= 32000 else 3200
                     predict = bool(self.call.cue and padding and not decoder.attempted
-                                   and len(audio)+padding*320 <= 32000
-                                   and audio.endswith(bytes(320)))
+                                   and size <= 80000 and audio.endswith(bytes(quiet)))
                     pcm = decoder.resample(audio, padding if predict else 0)
                     if decoder.expected is not None and decoder.expected.startswith(pcm):
                         continue

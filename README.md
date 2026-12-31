@@ -14,9 +14,19 @@ Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and 
 
 Try **“What if nobody listens?”** before you decide. Change your mind with **“Stay. Actually, go home.”** Once the reply finishes, ask **“What was my first choice?”** or **“Remind me.”** The [conversation checks](PHONE.md#phase-46-conversation-checks) separate dialogue tests from 320 synthetic speech cases.
 
-**[Phase 49 offline results](PHONE.md#phase-49-speech-recovery)** · Felix understood **232/240 directions (96.67%)** on the first attempt under CPU load. He recovered all eight misses with one clarification and left 80/80 ambiguous or negative requests unchanged. On two additional synthetic voices, first attempts improved from **47/72 to 69/72 (95.83%)**, including all 12 mid-sentence corrections. The remaining misses came from one voice saying “catch the last train.”
+Try **“Go home because dinner is ready.”** Then change the ending with **“Hold on, stay on air because of the storm.”** Ask **“And her?”**, **“What changed between the two?”** or **“Why did I originally choose that?”** Felix can connect the meal, the storm and your sound to different points in the story. Try **“Wait, let me finish”** during a reply to return to the last confirmed choice.
 
-[Response timing](PHONE.md#phase-49-timing) · The final loaded run delivered **120/120 warm replies under one second**, with a 434.5 ms median, 618 ms 95th percentile and 932 ms maximum. Earlier runs reached 115/120 and 86/120. The test measures the first audible Foley tap for two commands in two synthetic voices. Live telephone testing remains on hold.
+**[Phase 50 offline results](PHONE.md#phase-50-conversation-and-timing)**
+
+| Synthetic speech check | Result |
+| --- | --- |
+| Original four voices, first attempt | 231/240 (96.25%) |
+| AWB and Kal, first attempt | 69/72 (95.83%) |
+| Two unfamiliar voices and new phrasing, first attempt | 14/32 (43.75%), zero wrong endings |
+| Complex directions with full playback | 8/8 correct, 3/8 started within one second |
+| Loaded short commands, first audible Foley | 116/120 under one second, then 120/120 on repeat |
+
+The repeat run had a 425 ms median, 593 ms p95 and 951 ms maximum. It measures two short commands in two voices. Complex directions took a median 1.16 seconds to the first tap and 3.62 seconds to narration. The independent voices show where recognition still needs work. Live Twilio testing remains on hold.
 
 ## Cast a sound in The Last Seat
 

@@ -86,6 +86,89 @@ The stress probe shares three render slots across 34 batches of three synthetic 
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
 
+#### Phase 50 conversation and timing
+
+Try this conversation in the offline Seat rehearsal. Let each answer finish unless you want to interrupt it.
+
+| Say | Listen for |
+| --- | --- |
+| “Call me Mira.” | Felix addresses you by name. |
+| “Go home because dinner is ready.” | A place at Nell’s table. |
+| “Where does my sound fit in?” | Your cast sound on the way to the train. |
+| “Hold on, stay on air because of the storm.” | The warning on the radio. |
+| “And her?” | Nell at the second microphone. |
+| “I feel homesick.” | A moment of quiet together. |
+| “Why did I originally choose that?” | The first reason, even after the switch. |
+| “What changed between the two?” | Dinner and the storm, in order. |
+
+Interrupt a new ending with “Wait, let me finish.” Felix should refer to the last acknowledged ending. An old playback mark cannot confirm a canceled answer. Try another direction once you’re ready. Press **0** to erase.
+
+These are bounded story responses. A caller can refer back to topics with questions like “And the storm?” The two extra memory fields store only phrases from the story vocabulary for the first and previous distinct choices. Felix uses the current reason for the latest choice. Overlapping topics resolve to the most recent match. He cannot recover every prior turn. The [dialogue tests](test_phase50.py) inject transcripts and also simulate a real playback interruption. They do not measure spontaneous human speech recognition.
+
+For longer utterances up to five seconds including endpoint padding, the streaming decoder can use 200 ms of digital silence to prepare a provisional transcript. It still waits for the normal endpoint and requires an exact match with the final audio. A pause followed by more speech invalidates the prediction.
+
+**Reproduce the additional checks**
+
+Install the [existing speech dependencies and fixtures](#phase-49-timing) first. The following setup commands download missing assets. The two extra Piper voices are test fixtures only. See the pinned [Ryan](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_US/ryan/medium) and [Southern English Female](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_GB/southern_english_female/low) sources. Their checksums are in [seat_fixtures.py](seat_fixtures.py).
+
+```sh
+python seat_fixtures.py --extra
+python neural_voice.py
+python local_ai.py
+```
+
+Run the checks offline after setup.
+
+```sh
+python -m unittest test_phase50
+python seat_holdout_check.py
+python seat_complex_check.py
+# Use four available logical CPUs on Linux. Run each probe separately.
+taskset -c 1,2,4,7 python seat_load_check.py --accuracy
+taskset -c 1,2,4,7 python -c "from seat_load_check import run; run(['seat_field_check.py'])"
+python seat_load_check.py --select-four --background-nice 10
+```
+
+The [new voice probe](seat_holdout_check.py) pairs each phrase with clean and 18 dB room conditions. It reports first attempts separately from controls. The [complex timing probe](seat_complex_check.py) sends 20 ms frames of 8 kHz mu-law audio through the local listener, story engine and narrator. It times the first audible tap, first audible narration and end of paced playback from the last active input frame. It loops the mark back immediately and checks the acknowledged choice and any requested story detail. The final timestamp includes the duration of the performance.
+
+**Established benchmarks**
+
+| Synthetic directions | Correct first attempt | Corrections on first attempt | Controls held | Wrong endings |
+| --- | ---: | ---: | ---: | ---: |
+| Original four voices under CPU load | 231/240 (96.25%) | 36/40 | 80/80 | 0 |
+| AWB and Kal in clean and noisy rooms | 69/72 (95.83%) | 12/12 | 24/24 | 0 |
+
+The first development run reached 233/240. The final run recovered all nine misses after one clarification. Three equal-priority audio mixers used 72.2% of four shared logical CPUs. AWB missed “catch the last train” in all three conditions on the separate room test. The room test scored 69/72 both alone and with three equal-priority background mixers using 74.8% of four CPUs. The fallback-only control check had zero false directions in 96 cases. The writer grounded 20/20 prompts. All 102 simulated interruptions cleared playback, with a 3 ms maximum clear time.
+
+**Loaded short-command timing**
+
+Each run used the unchanged [120-turn suite](seat_speech_timing.py), three background audio workers at +10 niceness, and four shared logical CPUs. Each group excludes one cold turn. The second group has three simultaneous callers. Timing starts at the last active speech frame and ends at the first audible Foley tap for “go home” or “stay on air” in two synthetic voices. The test checks the ending’s audio pulse.
+
+| Complete run | Under 1 s | Median | p95 | Slowest resolved | Mixer CPU share | CPU steal range |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | 116/120 | 428 ms | 644 ms | 1,379 ms | 73.7% | 20.3–28.1% |
+| Repeat | 120/120 | 425 ms | 593 ms | 951 ms | 74.0% | 8.9–13.0% |
+
+The first run had three late replies and one clarification in group three. Both runs recorded zero timeouts. The repeat passed all 30 concurrent turns with a 734 ms p95. The same code and thresholds produced different results on a shared host. A passing run does not guarantee sub-second performance on every run or a live call.
+
+**Complex spoken directions**
+
+The final solo run used four prompts in each of two synthetic voices, SLT and RMS. Both voices completed all four prompts with the correct acknowledged ending, including the expected family or listener detail in each reason-based direction. Two earlier development runs completed only four of eight, with missed words and timeouts while other jobs were running. These examples informed the recovery logic.
+
+| Measured from last active frame | Fastest | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| First audible Foley | 603 ms | 1,157.5 ms | 1,417 ms |
+| First audible narration | 3,065 ms | 3,621 ms | 3,879 ms |
+| Playback complete | 16,767 ms | 19,238 ms | 22,447 ms |
+
+Only **3/8** complex responses began within a second. The performance includes the caller’s taps and Nell’s answering rhythm before the first spoken line. These figures exclude the carrier, network and handset.
+
+When the open transcript contains an unclear lead and a known story detail, Felix can ask PocketSphinx to check the whole sentence at two playback rates. The candidate must agree with the partial direction and the reason. A separate recovery handles a retracted choice followed by an explicit correction. It requires a complete switch with the same correction marker in both readings. Competing refusals, uncertainty and control phrases stay in the decoder vocabulary.
+
+**New voices and unfamiliar wording**
+
+The independent first run scored **14/32 (43.75%)** on directions. Ryan scored 9/16 and Southern English Female scored 5/16. All 16 controls held. There were no wrong endings. The test changes both voices and wording, so it cannot isolate the effect of accent. Both voices missed the two longer train corrections in both audio conditions. Keep this set separate from the established benchmarks. The new probe reports misses and exits with an error on a wrong ending or a failed control.
+
 #### Phase 49 speech recovery
 
 The extra voice test runs the same 96 cases as Phase 48. Each of the 72 directions gets one utterance. The other 24 cases are refusals and ambiguous requests. The test uses synthetic speech for AWB and Kal over an 8 kHz mu-law channel. These examples informed development, so they measure regression performance. Accuracy with unfamiliar human callers is still unknown.

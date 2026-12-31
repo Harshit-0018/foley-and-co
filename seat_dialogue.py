@@ -12,6 +12,8 @@ class Memory:
     choice: str = ''
     first: str = ''
     previous: str = ''
+    first_image: str = ''
+    previous_image: str = ''
     reason: str = ''
     pending_topic: str = ''
     line: str = ''
@@ -55,7 +57,7 @@ FILLERS = re.compile(
     r"honestly|to be honest|look|listen|all right|alright|felix|right|so) )+")
 REVISION = re.compile(
     r"\b(?:actually|on second thoughts?|i changed my mind|scratch that|wait|make that|"
-    r"i mean|no wait|hang on|let me rephrase|i take that back|no sorry|sorry i meant)\b")
+    r"hold on|no hang on|let me start over|sorry make that|i mean|no wait|hang on|let me rephrase|i take that back|no sorry|sorry i meant)\b")
 
 
 def interpret(text):
@@ -68,6 +70,8 @@ def interpret(text):
         words = FILLERS.sub("", parts[-1].strip())
         if not INTENT.search(words):
             return '', ''
+    elif len(parts) == 2 and not parts[0].strip() and words.startswith(("hold on ", "hang on ", "no wait ", "sorry i meant ", "let me start over ", "let me rephrase ")):
+        words = FILLERS.sub("", parts[-1].strip())
     if re.search(r"\b(?:not sure|don't know|changed my mind|just kidding|only joking|i reconsider|not convinced|cancel that|never mind|nevermind|or maybe|i guess|i suppose|i wonder|possibly|probably not|not ready|haven't decided)\b",words) and INTENT.search(words):
         return '', ''
     matches = list(INTENT.finditer(words))
@@ -134,6 +138,10 @@ def phrases(reason):
     return ()
 
 
+def image(reason):
+    return next(iter(phrases(reason)), '')
+
+
 def reactions(images, choice):
     # Assemble first-person reflections only. Neither branch adds an action.
     frames = (
@@ -165,8 +173,13 @@ def decide(call, choice, reason):
         else:
             line = ('Eleven years is a long time to keep Nell waiting.' if choice == 'home'
                     else 'I still feel responsible for every ear on this frequency.')
-    previous = memory.choice if memory.choice and choice != memory.choice else memory.previous
+    changed = memory.choice and choice != memory.choice
+    previous = memory.choice if changed else memory.previous
+    # Preserve only authored images for earlier reasons, even across several reversals.
+    first_image = memory.first_image if memory.first or memory.choice else image(reason)
+    previous_image = image(memory.reason) if changed else memory.previous_image
     return replace(memory, first=memory.first or memory.choice or choice, previous=previous,
+                   first_image=first_image, previous_image=previous_image,
                    pending_topic='', choice=choice, reason=reason, line=line, source=source,
                    turn=memory.turn+1, heard=False, mark=str(call.serial+1),
                    generated=memory.generated+(source=='generated'),
