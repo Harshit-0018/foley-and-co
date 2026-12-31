@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi import HTTPException, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
-from studio import Call, speak
+from studio import Call, speak, warm_studio
 from neural_voice import Narrator, PATH as VOICE
 from speech import Listener, MODEL
 
@@ -28,7 +28,7 @@ if MODEL.is_dir():
 narrator = speak
 if VOICE.is_file():
     try:
-        narrator = Narrator()
+        narrator = warm_studio(Narrator())
     except (ImportError, OSError, RuntimeError, ValueError):
         logging.warning('Piper unavailable. Using Flite.')
 ROOT = Path(__file__).parent

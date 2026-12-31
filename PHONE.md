@@ -86,6 +86,55 @@ The stress probe shares three render slots across 34 batches of three synthetic 
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
 
+#### Phase 49 speech recovery
+
+The extra voice test runs the same 96 cases as Phase 48. Each of the 72 directions gets one utterance. The other 24 cases are refusals and ambiguous requests. The test uses synthetic speech for AWB and Kal over an 8 kHz mu-law channel. These examples informed development, so they measure regression performance. Accuracy with unfamiliar human callers is still unknown.
+
+| Additional speech cases | Phase 48 | Phase 49 |
+| --- | --- | --- |
+| First attempt | 47/72 (65.28%) | 69/72 (95.83%) |
+| AWB | 32/36 | 33/36 |
+| Kal | 15/36 | 36/36 |
+| Clean | 15/24 | 23/24 |
+| Room noise, 18 dB | 16/24 | 23/24 |
+| Room noise, 12 dB | 16/24 | 23/24 |
+| Mid-sentence corrections within the directions | 7/12 | 12/12 |
+| Wrong endings | 0 | 0 |
+| Controls left unchanged | 24/24 | 24/24 |
+
+All three misses involved AWB saying “catch the last train.” The open transcript sounded like a negative request, so Felix held the decision. The speech check now requires over 95% first attempts, every correction, all 24 controls and zero wrong endings.
+
+The primary Vosk path can ask [PocketSphinx](seat_rescue.py) to check an unclear direction once a take exists. It uses a fresh decoder for each turn. Only complete multiword directions heard at two different playback rates can pass. If a short reading leaves more speech, the fallback considers only a full correction. It can suppress stationary noise in a temporary copy of the audio. Explicit negations, questions and control requests cannot authorize recording or erasure. Without the second decoder the original recognition path remains available.
+
+A [separate test](seat_guard_check.py) withholds the useful primary transcript so the fallback must handle 24 control phrases in four synthetic voices. It covers requests such as “keep the radio off,” questions about Nell and incomplete revisions. All 96 probes held. In development the secondary decoder misheard “off” as “on” and confused a question about Nell with a request to visit her. Both now compete directly in its grammar.
+
+The original matrix scored **232/240 (96.67%)** on the first attempt, including 37/40 mid-sentence corrections, with eight clarifications, zero wrong endings and 80/80 controls held. Three equal-priority background mixers used 57.0% of the four logical CPUs. An earlier 231/240 run fell below the load requirement with only 32.5% background CPU. The final grammar adjustment for story questions was verified on the additional voices and the separate control suite.
+
+The local rehearsal server now renders its welcome and three public studio-knocks lines during startup when Piper is available. The shared lookup never adds a caller’s words or audio. This trades extra startup time for less work during the opening exchange.
+
+#### Phase 49 timing
+
+The complete run after restart passed **120/120 under one second** with no timeouts. Median latency was **434.5 ms**, the 95th percentile was **618 ms** and the slowest reply started at **932 ms**. All 30 turns in the three-caller group passed with a 697 ms 95th percentile. Three background mixers ran at +10 niceness and used 73.7% of four shared logical CPUs (1, 3, 4 and 6). Linux reported 20.8–26.3% steal across those CPUs.
+
+Two earlier runs during development reached 115/120 and 86/120 under a second. The latter recorded 10 timeouts and between 48.9% and 56.5% CPU steal on the four selected CPUs. A subsequent run was interrupted in the fourth group during a workspace restart and is excluded. Host load varied and choosing CPUs once cannot guarantee that they stay available.
+
+The speed check measures 120 warm turns from the last active input frame to the first audible Foley tap, including a group of 30 with three simultaneous streams. It repeats “go home” and “stay on air” in two voices. It does not time all the harder recovery cases, startup, narration, the telephone network or a handset.
+
+To reproduce on Linux, install the dependencies and speech fixtures, then run each probe separately. The timing command samples Linux steal time for five seconds, selects four allowed logical CPUs and holds that selection fixed for the whole probe. Steal time estimates how often the virtual CPUs were unavailable to the guest. The background share uses worker process CPU time divided by four times elapsed wall time. These counters measure different things and should not be added.
+
+```sh
+python -m pip install -r requirements-phase7.txt
+python speech.py
+python seat_fixtures.py
+python -m unittest test_phase49
+python seat_field_check.py
+python seat_guard_check.py
+taskset -c 1,2,4,7 python seat_load_check.py --accuracy
+python seat_load_check.py --select-four --background-nice 10
+```
+
+Choose four CPU IDs available to your process for the fixed-affinity accuracy run. Installation requires downloads when dependencies are missing. The checks themselves can run offline.
+
 #### Phase 48 under CPU load
 
 During a call, Felix now resamples only the new input frames. The speculative silence used to anticipate a pause stays out of that buffer. A unit test checks the incremental result byte for byte against converting the whole recording, including when the caller resumes speaking.

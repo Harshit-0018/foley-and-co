@@ -6,6 +6,8 @@ import time
 import re
 import json
 import seat_replies
+import seat_rescue
+from seat_rescue import trailing_voice
 from dataclasses import replace
 from seat_dialogue import NEGATIVE, UNCERTAIN, interpret, normalize, phrases, CLARIFY, IMAGES, INTENT
 from contextlib import aclosing
@@ -290,14 +292,6 @@ EXTENDED = ('catch the last train', 'catch your last train', 'head back home',
 ROOM_GRAMMAR = GRAMMAR + EXTENDED + VETO_WORDS
 
 
-def trailing_voice(pcm, end):
-    """Ignore a short final consonant and stationary noise after a narrow match."""
-    start = int((end + .16)*16000)*2
-    levels = [audioop.rms(pcm[i:i+640],2) for i in range(start,len(pcm)-639,640)]
-    floor = max(450, audioop.rms(pcm,2)*.55)
-    return sum(level>floor for level in levels)>=4
-
-
 def room_command(model, pcm, text, narrow):
     """Require agreement on complete commands. Never repair an explicit veto."""
     if (not text or '?' in text or not 18000<=len(pcm)<=96000 or len(text.split())>6
@@ -451,6 +445,14 @@ def seat_voice(call, listener, audio):
                     tail = trailing_voice(pcm, words[-1]['end']-.20)
                 narrow = recognize_choice(listener.model, bytes(6400)+pcm+bytes(9600), choices+negatives,
                                           inspect_words=inspect if call.cue else None)
+            if (call.cue and narrow not in negatives and getattr(listener,'short_model',None)
+                    and (not narrow or tail or interpret(text)==('', '')
+                         or len(text.split())>len(narrow.split()))):
+                recovered = seat_rescue.recover(audio,text,narrow,tail,ROOM_GRAMMAR,
+                                               COMMANDS+EXTENDED,REVISIONS)
+                if recovered:
+                    text = narrow = recovered
+                    tail = False
             if not narrow and call.cue and text == 'no known' and len(pcm) < 48000:
                 # Shift the frame boundary, keeping the same refusal grammar and threshold.
                 narrow = recognize_choice(listener.model, bytes(3360)+pcm+bytes(6400), choices + negatives)

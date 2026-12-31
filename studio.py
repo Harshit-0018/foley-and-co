@@ -77,6 +77,23 @@ def render(genre, cue, voice=speak):
     return compose(Director(genre), cue, voice)[0]
 
 
+def warm_studio(voice):
+    """Pre-render only the public welcome and the default studio-knocks script."""
+    fixed = {WELCOME: voice(WELCOME)}
+
+    def prepare(line):
+        fixed[line] = voice(line)
+        return fixed[line]
+
+    compose(Director(), knocks(), prepare)
+
+    def narrate(line):
+        # Never add caller-specific lines to the process-wide dictionary.
+        return fixed[line] if line in fixed else voice(line)
+
+    return narrate
+
+
 class Call:
     def __init__(self, voice=speak, welcome=WELCOME, writer=None):
         self.rhythm_endings = False

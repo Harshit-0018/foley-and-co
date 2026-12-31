@@ -14,9 +14,9 @@ Try **“Wait, go home. She saved you a plate.”** Then ask **“Why?”** and 
 
 Try **“What if nobody listens?”** before you decide. Change your mind with **“Stay. Actually, go home.”** Once the reply finishes, ask **“What was my first choice?”** or **“Remind me.”** The [conversation checks](PHONE.md#phase-46-conversation-checks) separate dialogue tests from 320 synthetic speech cases.
 
-**[Phase 48 offline results](PHONE.md#phase-48-under-cpu-load)** · All **120/120 warm choices** started the correct Foley reply in under a second in the final run. Three lower-priority audio jobs used 74% of four shared CPUs. Median response time was **426.5 ms**, the 95th percentile was **588 ms** and the maximum was **686 ms**. Earlier runs reached 118/120 and 113/120. The test measures the first audible tap after the last active input frame for two commands in two synthetic voices. It excludes startup, spoken narration and carrier delays.
+**[Phase 49 offline results](PHONE.md#phase-49-speech-recovery)** · Felix understood **232/240 directions (96.67%)** on the first attempt under CPU load. He recovered all eight misses with one clarification and left 80/80 ambiguous or negative requests unchanged. On two additional synthetic voices, first attempts improved from **47/72 to 69/72 (95.83%)**, including all 12 mid-sentence corrections. The remaining misses came from one voice saying “catch the last train.”
 
-In a separate loaded test, Felix understood **230/240 directions (95.83%)** on the first attempt, including 37/40 mid-sentence corrections. Ten took one clarification. He held all 80 refusals and ambiguous choices. [Two additional synthetic voices](PHONE.md#two-additional-voices) proved harder across clean and noisy audio. Felix got 47/72 directions right on the first try and chose no wrong endings. Live phone testing remains on hold.
+[Response timing](PHONE.md#phase-49-timing) · The final loaded run delivered **120/120 warm replies under one second**, with a 434.5 ms median, 618 ms 95th percentile and 932 ms maximum. Earlier runs reached 115/120 and 86/120. The test measures the first audible Foley tap for two commands in two synthetic voices. Live telephone testing remains on hold.
 
 ## Cast a sound in The Last Seat
 

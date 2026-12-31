@@ -79,7 +79,8 @@ def main():
     print('Mid-sentence revisions',dict(revisions))
     print('Additional cases',dict(total),flush=True)
     assert sum(total.values())==96 and total['held']==24 and total['wrong']==0
-    assert total['correct']>42, 'Additional voices must improve on the Phase 47 baseline'
+    assert total['correct'] * 100 > 95 * 72, 'Additional voices must exceed 95% on first attempts'
+    assert revisions['correct'] == 12, 'Every complete change of mind must be understood'
 
 
 if __name__ == '__main__':
