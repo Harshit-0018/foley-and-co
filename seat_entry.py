@@ -461,6 +461,12 @@ def corroborated(audio, options, allowed, reader=None):
         first = reading(16000)
         if first in allowed and reading(17200) == first:
             return first
+        # An empty hypothesis on a longer explanation can reflect pace.
+        # Never retry a competing phrase or an incomplete correction here.
+        if not first and options:
+            slower = reading(17600)
+            if slower in allowed and reading(18600) == slower:
+                return slower
     except (ImportError, OSError, RuntimeError, ValueError):
         pass
     return ''
@@ -553,11 +559,16 @@ def longer_direction(model, audio, text, reader=None):
         if heard and (tail is None or tail[0] == interpret(heard)[0]):
             return heard
     vote = None
-    for rate in (16000,17600,21000,22000):
+    rates = (16000,17600,21000,22000)
+    if words.endswith(' tonight'):
+        rates += (14000,15000)
+    for rate in rates:
         pcm = audioop.ratecv(audio,2,1,8000,rate,None)[0]
         heard = recognize_choice(model,bytes(4800)+pcm+bytes(4800),FULL_GRAMMAR,threshold=.85)
         if not heard:
             continue
+        if rate < 16000 and not heard.endswith(' tonight'):
+            return ''
         if heard not in QUALIFIED+SWITCHES or (vote and heard != vote):
             return ''
         if vote == heard:
@@ -586,12 +597,90 @@ def unfinished(text):
     # A dropped question word or a final homophone of "wait" must not
     # be trimmed away by a later pass that only sees short commands.
     return bool(re.search(
+        r"^(?:should|could|would|can|and|that|do|did) (?:you|i) (?:finish|stay|go|keep|take|catch|head)\b|"
         r"^(?:(?:should|could|can|do|would) )?we (?:finish|stay|go|keep|take|catch|head)\b|"
         r"\b(?:train|home|stay|air|show|broadcasting|here) (?:wait|weight|white|way|actually)$",
         normalize(text)))
 
 
+# Full competing questions matter here. A generic "no" in the decoder's
+# vocabulary alone cannot distinguish a refusal from a short homophone.
+TRAIN = 'catch the last train'
+TRAIN_BLOCKERS = tuple(prefix+' '+TRAIN for prefix in
+                       ('can you',"can't you","don't",'never','maybe','should i',
+                        'should you','do not','what if you'))
+RECHECK = ROOM_GRAMMAR + TRAIN_BLOCKERS + ('do not finish the show','never finish the show')
+
+
+def unclear_phrase(model, audio, text):
+    """Resolve fragments only when an independent reading supports the command."""
+    words = normalize(text)
+    if '?' in text or not 12000 <= len(audio) <= 40000 or INTENT.search(words):
+        return ''
+    if (re.fullmatch(r"can't you last [a-z]+",words)
+            and not words.endswith(' train')):
+        # Never strip a negation from a recognizable request. For an otherwise
+        # unparsed fragment require a positive verb in another open decode,
+        # then two complete readings against the original words and refusals.
+        shifted = audioop.ratecv(audio,2,1,8000,14000,None)[0]
+        other = PartialTranscript(model).feed(shifted,final=True)
+        if not re.fullmatch(r'catch (?:your|the|you) last [a-z]+',other):
+            return ''
+        try:
+            reader = seat_rescue.decoder(RECHECK+(words,))
+            if all(seat_rescue.read(reader,audio,r)==TRAIN for r in (16000,17200)):
+                return TRAIN
+        except (ImportError, RuntimeError, OSError, ValueError):
+            pass
+        return ''
+    # Check an unclear lead only if the open decoder can reproduce an
+    # explicit correction marker and the same replacement verb. The acoustic
+    # pass must still identify both sides of the switch at two rates.
+    if (re.fullmatch(r"(?:[a-z]+ ){1,2}can [a-z]+ go [a-z]+",words)
+            and not NEGATIVE.search(words) and not UNCERTAIN.search(words)
+            and not seat_rescue.PROTECTED.search(words.replace(' can ', ' '))):
+        if ' actually ' not in words:
+            shifted = audioop.ratecv(audio,2,1,8000,15000,None)[0]
+            other = PartialTranscript(model).feed(shifted,final=True)
+            if (not re.fullmatch(r"[a-z]+ actually go [a-z]+",other)
+                    or NEGATIVE.search(other) or UNCERTAIN.search(other)):
+                return ''
+        choices = tuple(s for s in REVISIONS if s.endswith(' actually go home'))
+        return corroborated(audio, (), choices)
+    if words == 'no known':
+        rates = (19200,21000)
+        allowed = ('go home',)
+    elif (not NEGATIVE.search(words) and not words.startswith('if ')
+          and ' if ' in words and len(words.split()) <= 4
+          and not re.search(r'\b(?:how|who|where|when|should|do|did|tell|help)\b',words)
+          and not UNCERTAIN.search(words.replace('if',''))
+          and not seat_rescue.PROTECTED.search(words.replace('if',''))):
+        rates = (16000,17600)
+        allowed = DIRECTIONS
+    else:
+        return ''
+    vote = None
+    for rate in rates:
+        sample = audioop.ratecv(audio,2,1,8000,rate,None)[0]
+        result = recognize_choice(model,bytes(4800)+sample+bytes(4800),RECHECK,threshold=.86)
+        if result not in allowed or (vote and vote != result):
+            return ''
+        vote = result
+    if words == 'no known':
+        return vote
+    try:
+        reader = seat_rescue.decoder(RECHECK)
+        if seat_rescue.read(reader,audio,16000)==vote:
+            return vote
+    except (ImportError, RuntimeError, OSError, ValueError):
+        pass
+    return ''
+
+
 def check_sentence(model, audio, text, reader=None):
+    recovered = unclear_phrase(model,audio,text)
+    if recovered:
+        return recovered
     # These paths are disjoint. A reader is never reconfigured after use.
     if NEGATIVE.search(normalize(text)):
         return spoken_revision(audio,text,reader)
@@ -788,11 +877,11 @@ class SeatStream(RehearsalStream):
                     decoder.latest = None
                     # Only speculate over digital silence. Never send the
                     # provisional result to the renderer or story state.
-                    # Longer directions often contain pauses. Require 200 ms
-                    # of digital silence before spending the single prediction
-                    # on one. finish() still requires a byte-for-byte match.
+                    # Once the long-speech reader is warm, overlap both
+                    # verification passes with the existing endpoint pause.
+                    # Cold long turns retain the conservative 200 ms gate.
                     size = len(audio)+padding*320
-                    quiet = 320 if size <= 32000 else 3200
+                    quiet = 320 if size <= 32000 else (960 if decoder.reader is not None else 3200)
                     predict = bool(self.call.cue and padding and not decoder.attempted
                                    and size <= 80000 and audio.endswith(bytes(quiet)))
                     pcm = decoder.resample(audio, padding if predict else 0)

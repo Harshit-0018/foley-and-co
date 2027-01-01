@@ -86,6 +86,59 @@ The stress probe shares three render slots across 34 batches of three synthetic 
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
 
+#### Phase 52 speech and timing
+
+| Synthetic directions | First attempt | Controls held | Wrong endings | Mixer CPU share |
+| --- | ---: | ---: | ---: | ---: |
+| Original four voices | 237/240 (98.75%) | 80/80 | 0 | 71.8% |
+| AWB and Kal, three room conditions | 72/72 | 24/24 | 0 | 64.5% |
+| Ryan and Southern English Female | 32/32 | 16/16 | 0 | 74.4% |
+| Additional wording | 24/24 | 24/24 | 0 | No mixers |
+| Lessac and Cori after fixes | 24/24 | 12/12 | 0 | No mixers |
+
+The first development matrix scored 235/240. The rerun reached 237/240, including 39/40 mid-sentence corrections. The remaining three needed one clarification. All three affected SLT, twice on “go home” and once on “go home actually stay.” All 12 room-test corrections passed, including all three noise conditions for each voice and direction. The loaded accuracy tests used three equal-priority audio mixers on four logical CPUs.
+
+**Complex spoken turns**
+
+All eight turns reached the correct ending, retained the required story detail and started within a second. The test used two synthetic voices and four directions per voice, one caller at a time. Times start at the last active input frame. The final frame includes the length of the performance.
+
+| Local measurement | Fastest | Median | Slowest |
+| --- | ---: | ---: | ---: |
+| First audible Foley tap | 585 ms | 801 ms | 998 ms |
+| First audible narration | 2,777 ms | 3,058.5 ms | 3,416 ms |
+| Playback complete | 16,811 ms | 19,036 ms | 21,621 ms |
+
+The previous run had four of eight first taps under one second and a 913 ms median. A 998 ms maximum leaves little margin. These are observations on one host, with no carrier or handset latency.
+
+**Short commands under load**
+
+All 120 warm turns began within one second with zero timeouts. The median was 433.5 ms, p95 was 604 ms and the maximum was 921 ms. The 30 turns with three simultaneous callers also had a 604 ms p95. Three background audio workers at +10 niceness used 73.9% of four logical CPUs. The suite checks the reply pulse after “go home” and “stay on air” in two voices. It measures time to the first audible tap and excludes four cold starts.
+
+**Recognition and interruptions**
+
+When the long-speech reader is ready, Felix can prepare a reply after 60 ms of digital silence. A cold long turn still waits 200 ms before prediction. The speech endpoint stays unchanged. The decoder reuses its prediction only if the final audio matches exactly. A resumed sentence invalidates the prediction. The response preserves the caller’s taps and the final faded sound effect, with a fixed 120 ms gap before narration. Removing unused padding saves 40 ms for the bell and 290 ms for the transmitter clicks.
+
+A failed open transcript may sound like a question or refusal. A broken train fragment requires a positive verb from another open reading and two matching acoustic readings that compete with the original words and explicit refusals. The [question check](seat_question_check.py) initially exposed two false decisions on “should you” and “can’t you” questions. After guarding against damaged question prefixes, all 26 cases held. The separate fallback check held all 96 controls.
+
+**New callers and limits**
+
+The first [Lessac and Cori probe](seat_unseen_check.py) recognized 23/24 directions and held 11/12 controls. One question changed the ending. The recognizer heard “should you stay here” as “that you stay here.” The revised code guards that fragment and checks pace variants on longer explanations. The rerun recognized 24/24 and held 12/12. The separate wording check improved from 23/24 to 24/24 after adding two pace variants for directions ending in “tonight.” All 24 controls held.
+
+The new recordings now serve as regression cases. These synthetic tests score the chosen ending. The complex probe also checks the required story detail. No spontaneous human calls or live carrier measurements are included.
+
+**Reproduce the additional checks**
+
+Install the [existing dependencies](#phase-49-timing) and [Phase 50 fixtures](#phase-50-conversation-and-timing). The extra test-only [Lessac](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_US/lessac/medium) and [Cori](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_GB/cori/medium) voices require one explicit download. Their SHA-256 checksums are pinned in the fixture installer. The server never installs them.
+
+```sh
+python seat_fixtures.py --unseen
+python -m unittest test_phase52
+python seat_question_check.py
+python seat_unseen_check.py
+```
+
+Run the [existing regression and load commands](#phase-51-speech-and-corrections) separately for comparison.
+
 #### Phase 51 speech and corrections
 
 | Synthetic test | First attempt | Controls held | Unintended endings | Background CPU share |

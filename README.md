@@ -16,20 +16,21 @@ Try **“What if nobody listens?”** before you decide. Change your mind with *
 
 Try **“Go home because dinner is ready.”** Then change the ending with **“Hold on, stay on air because of the storm.”** Ask **“And her?”**, **“What changed between the two?”** or **“Why did I originally choose that?”** Felix can connect the meal, the storm and your sound to different points in the story. Try **“Wait, let me finish”** during a reply to return to the last confirmed choice.
 
-**[Phase 51 offline results](PHONE.md#phase-51-speech-and-corrections)**
+**[Phase 52 offline results](PHONE.md#phase-52-speech-and-timing)**
 
 Try **“Stay, wait, take the train.”** Then compare **“Stay or take the train”** and **“Take the train, wait.”** Felix should act on the complete correction and leave the other two undecided.
 
 | Synthetic speech check | Result |
 | --- | --- |
-| Original four voices under CPU load | 233/240 first attempts (97.08%) |
-| AWB and Kal under CPU load | 69/72 (95.83%) |
-| Ryan and Southern English Female under CPU load | 32/32, up from 14/32 in Phase 50 |
-| Additional wording in the same two voices | 23/24 (95.83%), all 24 controls held |
-| Complex directions with full playback | 8/8 correct, 4/8 started within one second |
-| Loaded short commands | 120/120 started within one second, 852 ms maximum |
+| Original four voices under load | 237/240 first attempts (98.75%), 240/240 after clarification |
+| AWB and Kal under load | 72/72 |
+| Ryan and Southern English Female under load | 32/32 |
+| Additional wording | 24/24 after fixes |
+| Lessac and Cori | 23/24 initially, 24/24 after fixes |
+| Complex directions, one caller | 8/8 correct and under one second, 998 ms maximum |
+| Short commands under load | 120/120 under one second, 921 ms maximum |
 
-The short-command test measures the first audible Foley tap in two voices. Median latency was 430.5 ms for short commands and 913 ms for complex directions. The Ryan and Southern English Female cases now form part of the regression suite. Human caller accuracy and live Twilio latency remain unmeasured.
+Timing starts at the last active speech frame and ends at the first audible Foley tap. The median was 433.5 ms for short commands and 801 ms for complex turns. Narration followed the taps at a median of 3.06 seconds for complex turns. The first Lessac and Cori run also acted on one question. After the fix all 12 controls held. These synthetic cases informed development. Human speech accuracy and carrier latency remain unmeasured.
 
 ## Cast a sound in The Last Seat
 

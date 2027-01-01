@@ -57,7 +57,8 @@ BELL, CLICK = _hit(True), _hit(False)
 def synth(ticks, end):
     """Leave a quiet gap before the next attack, even on close double taps."""
     pcm, levels = BELL if end == 'home' else CLICK
-    out = bytearray((ticks[-1]*80+2880)*2)
+    # End at the final faded sample. exchange adds the narration gap.
+    out = bytearray(ticks[-1]*160 + len(pcm))
     for j, beat in enumerate(ticks):
         size = len(levels)
         if j+1 < len(ticks):

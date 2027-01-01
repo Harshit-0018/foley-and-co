@@ -35,6 +35,20 @@ EXTRA = {
 }
 
 
+UNSEEN = {
+    'lessac': (
+        'rhasspy/piper-voices', 'b35e8d70c72a6e090b48d2886a80bce91d8a9593',
+        'en/en_US/lessac/medium/en_US-lessac-medium',
+        '5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f',
+        'efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0'),
+    'cori': (
+        'rhasspy/piper-voices', 'b35e8d70c72a6e090b48d2886a80bce91d8a9593',
+        'en/en_GB/cori/medium/en_GB-cori-medium',
+        '2e0a55e140de672aa19b182602b407607bd2e6c35fc6020c0b1516053c02e995',
+        '7204f5ead17759278419129290e51ebb414f09f7ac6cd0e567532592956bbbac'),
+}
+
+
 def verify(path, digest):
     with path.open('rb') as src:
         if hashlib.file_digest(src,'sha256').hexdigest() != digest:
@@ -42,7 +56,7 @@ def verify(path, digest):
 
 
 def prepare(locale, *, install=False):
-    repo,revision,stem,model,config = (VOICES | EXTRA)[locale]
+    repo,revision,stem,model,config = (VOICES | EXTRA | UNSEEN)[locale]
     for ext,digest in (('.onnx',model),('.onnx.json',config)):
         destination = ROOT/(locale+ext)
         if not destination.exists() and install:
@@ -68,7 +82,10 @@ def prepare(locale, *, install=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--extra', action='store_true', help='install the independent test pair only')
-    for locale in (EXTRA if parser.parse_args().extra else VOICES):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--extra', action='store_true', help='install Ryan and Southern English Female')
+    group.add_argument('--unseen', action='store_true', help='install Lessac and Cori')
+    args = parser.parse_args()
+    for locale in (UNSEEN if args.unseen else EXTRA if args.extra else VOICES):
         prepare(locale,install=True)
         print(locale,'verified')
