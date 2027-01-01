@@ -86,6 +86,58 @@ The stress probe shares three render slots across 34 batches of three synthetic 
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
 
+#### Phase 51 speech and corrections
+
+| Synthetic test | First attempt | Controls held | Unintended endings | Background CPU share |
+| --- | ---: | ---: | ---: | ---: |
+| Original four voices | 233/240 (97.08%) | 80/80 | 0 | 73.9% |
+| AWB and Kal in three room conditions | 69/72 (95.83%) | 24/24 | 0 | 72.6% |
+| Ryan and Southern English Female in two conditions | 32/32 (100%) | 16/16 | 0 | 73.7% |
+| Additional wording in the last two voices | 23/24 (95.83%) | 24/24 | 0 | No mixers |
+
+All seven primary misses resolved with one clarification. First-attempt corrections reached 38/40 in the primary benchmark and 12/12 in the room test. AWB still missed “catch the last train” in all three room conditions. The extra wording miss was “keep broadcasting tonight” in the Southern English Female voice. The first three probes each shared four logical CPUs with three equal-priority audio mixers.
+
+**Loaded short commands**
+
+All **120/120** warm responses began within one second, with no timeouts. The median was 430.5 ms, p95 was 702 ms and the maximum was 852 ms. All 30 turns in the three-caller group passed with an 844 ms p95. Three background audio mixers at +10 niceness used 73.2% of four logical CPUs. Linux reported 20.2–24.5% CPU steal across those CPUs.
+
+The [timing suite](seat_speech_timing.py) repeats “go home” and “stay on air” in two synthetic voices. It measures the time from the last active input frame to the first audible Foley tap and checks the reply pulse against the expected ending. It excludes four cold starts, narration and carrier latency. Host contention can change the result between runs.
+
+**Longer spoken directions**
+
+All eight [complex spoken turns](seat_complex_check.py) reached the correct ending with the requested details. Four began within a second, up from three in Phase 50. The median time from the last active input frame to the first audible tap fell from 1,157.5 ms to 913 ms. The slowest took 1,097 ms. The median time from the same input frame to audible narration was 3,390.5 ms. The taps and answering rhythm play first. The probe runs one caller at a time and includes local recognition, writing, narration and paced playback. These examples informed development.
+
+**How Felix handles a correction**
+
+Try “Stay, wait, take the train” or “Take the train, wait, stay on air.” Compare those with “Stay or take the train” and “Take the train, wait.” An alternative or a trailing pause should leave the ending open. A partial question such as “we finish the show” can be the end of “should we finish the show?” Felix asks for clarification.
+
+When a short reading misses the instruction, the recognizer can check the entire phrase at different playback rates. A new direction needs two matching complete readings. Refusals and alternatives compete in the same vocabulary. The streaming decoder starts the wider search during longer utterances and prepares a fresh acoustic reader while the caller speaks. A prediction during digital silence stays private until the actual audio matches byte for byte. If speech resumes, the provisional result is discarded.
+
+**What the results cover**
+
+The [Ryan and Southern English Female recordings](seat_holdout_check.py) scored 14/32 in Phase 50. They informed this change and now serve as regression cases. The [additional wording check](seat_transfer_check.py) uses different sentences in the same two synthetic voices with clean 8 kHz mu-law audio. The initial run understood 23/24 directions but made two unintended choices. The final check guards against the dropped question word in “should we finish the show?” and the trailing “wait” in “take the train, wait.” Both sets now require more than 95% first-attempt accuracy, all controls held and no unintended choices.
+
+Unfamiliar human speech remains unmeasured. The rooms, caller voices and signed phone traffic are simulated. No test uses the public telephone network.
+
+**Reproduce locally**
+
+Install the [Phase 50 fixtures and local models](#phase-50-conversation-and-timing) and [base speech dependencies](#phase-49-timing). Use four available Linux CPUs for each fixed-affinity command. Run the timing check separately from the other tests.
+
+```sh
+python verify.py
+node --test frontend/*.test.mjs
+python seat_transfer_check.py
+python seat_voice_check.py
+python seat_stress_check.py
+python seat_guard_check.py
+python phone_socket_check.py --seat
+taskset -c 1,2,4,7 python -c "from seat_load_check import run; run(['seat_holdout_check.py'])"
+taskset -c 1,2,4,7 python -c "from seat_load_check import run; run(['seat_field_check.py'])"
+taskset -c 1,2,4,7 python seat_load_check.py --accuracy
+python seat_complex_check.py
+python seat_load_check.py --select-four --background-nice 10
+```
+
 #### Phase 50 conversation and timing
 
 Try this conversation in the offline Seat rehearsal. Let each answer finish unless you want to interrupt it.

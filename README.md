@@ -16,17 +16,20 @@ Try **“What if nobody listens?”** before you decide. Change your mind with *
 
 Try **“Go home because dinner is ready.”** Then change the ending with **“Hold on, stay on air because of the storm.”** Ask **“And her?”**, **“What changed between the two?”** or **“Why did I originally choose that?”** Felix can connect the meal, the storm and your sound to different points in the story. Try **“Wait, let me finish”** during a reply to return to the last confirmed choice.
 
-**[Phase 50 offline results](PHONE.md#phase-50-conversation-and-timing)**
+**[Phase 51 offline results](PHONE.md#phase-51-speech-and-corrections)**
+
+Try **“Stay, wait, take the train.”** Then compare **“Stay or take the train”** and **“Take the train, wait.”** Felix should act on the complete correction and leave the other two undecided.
 
 | Synthetic speech check | Result |
 | --- | --- |
-| Original four voices, first attempt | 231/240 (96.25%) |
-| AWB and Kal, first attempt | 69/72 (95.83%) |
-| Two unfamiliar voices and new phrasing, first attempt | 14/32 (43.75%), zero wrong endings |
-| Complex directions with full playback | 8/8 correct, 3/8 started within one second |
-| Loaded short commands, first audible Foley | 116/120 under one second, then 120/120 on repeat |
+| Original four voices under CPU load | 233/240 first attempts (97.08%) |
+| AWB and Kal under CPU load | 69/72 (95.83%) |
+| Ryan and Southern English Female under CPU load | 32/32, up from 14/32 in Phase 50 |
+| Additional wording in the same two voices | 23/24 (95.83%), all 24 controls held |
+| Complex directions with full playback | 8/8 correct, 4/8 started within one second |
+| Loaded short commands | 120/120 started within one second, 852 ms maximum |
 
-The repeat run had a 425 ms median, 593 ms p95 and 951 ms maximum. It measures two short commands in two voices. Complex directions took a median 1.16 seconds to the first tap and 3.62 seconds to narration. The independent voices show where recognition still needs work. Live Twilio testing remains on hold.
+The short-command test measures the first audible Foley tap in two voices. Median latency was 430.5 ms for short commands and 913 ms for complex directions. The Ryan and Southern English Female cases now form part of the regression suite. Human caller accuracy and live Twilio latency remain unmeasured.
 
 ## Cast a sound in The Last Seat
 

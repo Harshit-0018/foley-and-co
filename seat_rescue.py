@@ -26,14 +26,19 @@ PROTECTED = re.compile(
     r"either|neither|both|instead|because|since|joking|kidding|changed my mind)\b")
 
 
-def decoder(grammar, revision_only=False):
+def acoustic_reader(revision_only=False):
     # Keep the mutable acoustic state and word timings local to this turn.
     from pocketsphinx import Decoder
     # Keep more competing word paths for noisy directions. Corrections
     # already have an acoustic anchor and use the smaller search.
     beam, phone, word = ((1e-54,1e-50,1e-46) if revision_only else (1e-85,1e-70,1e-65))
-    reader = Decoder(lm=None, loglevel='FATAL', remove_noise=False, bestpath=False,
+    return Decoder(lm=None, loglevel='FATAL', remove_noise=False, bestpath=False,
                      beam=beam, pbeam=phone, wbeam=word)
+
+
+def decoder(grammar, revision_only=False, *, reader=None):
+    if reader is None:
+        reader = acoustic_reader(revision_only)
     # A short-command search needs incomplete alternatives. When the main
     # recognizer already found trailing speech, only a complete revision can win.
     fragments = () if revision_only else FRAGMENTS

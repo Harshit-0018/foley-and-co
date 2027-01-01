@@ -1,4 +1,4 @@
-"""Independent synthetic callers. Report every miss, fail on unintended decisions."""
+"""Phase 50 voice fixtures, now a regression set. Report every miss."""
 import audioop
 from collections import Counter
 
@@ -34,6 +34,8 @@ def main():
     print('First attempts', total['correct'], '/32, controls', total['held'], '/16, wrong', total['wrong'])
     if sum(total.values()) != 48 or total['held'] != 16 or total['wrong']:
         raise SystemExit('Review holdout safety failures')
+    if 100*total['correct'] <= 95*32:
+        raise SystemExit('First-attempt accuracy must exceed 95%')
 
 
 if __name__ == '__main__':

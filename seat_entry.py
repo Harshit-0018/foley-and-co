@@ -328,12 +328,15 @@ def room_command(model, pcm, text, narrow):
 
 class SeatDecoder:
     """One provisional result per utterance. Only reuse an exact audio match."""
+    STREAM_LIMIT = 160_000  # Keep the refusal pass streaming for five seconds.
     SHORT_LIMIT = 54_400  # 1.7 seconds at 16 kHz, signed 16-bit
 
     def __init__(self, model, short_model=None):
         self.model = model
         self.open = PartialTranscript(short_model or model)
         self.expected = self.result = None
+        self.prepared = self.reader = None
+        self.allocated = False
         self.attempted = False
         self.latest = None
         self.buffer = b''
@@ -384,25 +387,52 @@ class SeatDecoder:
             if self.expected.startswith(pcm):
                 return
             # A breath, correction or continued speech invalidates the prediction.
-            self.expected = self.result = None
+            self.expected = self.result = self.prepared = None
             self.stream_choices = False
+            self.reader = None
             self.open = PartialTranscript(self.model)
-        if len(pcm) > self.SHORT_LIMIT and self.open.model is not self.model:
+        # At 1.28 s of continuing audio, the Seat endpoint's remaining
+        # silence will put the complete utterance over the short-model limit.
+        # Start the wider search while the caller is still speaking.
+        if (len(pcm) > self.SHORT_LIMIT or
+                (self.buffer and len(pcm) >= 40958 and not complete
+                 and audioop.rms(self.buffer[-320:],2)>300)) and self.open.model is not self.model:
             self.open = PartialTranscript(self.model)
+        # Extend a live pass only. Starting a new constrained decoder on
+        # an already long buffer would replay the whole utterance.
+        if len(pcm) > self.SHORT_LIMIT and self.constrained is None:
+            self.stream_choices = False
         if complete and not self.attempted:
             self.attempted = True
             raw = self.open.feed(pcm, final=True)
-            narrow = (self.feed_choices(pcm,True) if self.stream_choices and len(pcm)<=self.SHORT_LIMIT
+            narrow = (self.feed_choices(pcm,True) if self.stream_choices and len(pcm)<=self.STREAM_LIMIT
                       else recognize_choice(self.model, bytes(6400)+pcm+bytes(9600), ENDINGS+REFUSALS,
                                             inspect_words=lambda words: self.check_tail(pcm, words)))
             self.result = raw, narrow
             self.expected = pcm
+            # Check the complete predicted sentence on this same worker. Never
+            # mutate call state or play a reply before the actual endpoint.
+            if self.buffer and len(pcm) > self.SHORT_LIMIT and not narrow:
+                missing = len(pcm) - len(self.converted)
+                if missing >= 0 and missing % 640 == 0:
+                    predicted = self.buffer + bytes(missing // 2)
+                    reader, self.reader = self.reader, None
+                    self.prepared = check_sentence(self.model,predicted,raw.lower().strip(' .!,'),reader)
         else:
             self.open.feed(pcm)
+            # Allocate one blank acoustic reader for this utterance while the
+            # caller is still speaking. No decoding or shared caller history.
+            if (not self.allocated and len(self.buffer) >= 17920
+                    and audioop.rms(self.buffer[-320:],2) > 300):
+                self.allocated = True
+                try:
+                    self.reader = seat_rescue.acoustic_reader(revision_only=True)
+                except (ImportError, OSError, RuntimeError, ValueError):
+                    pass
             # Wait for 250 ms before allocating a second decoder for a fragment.
-            if self.stream_choices and 8000 <= len(pcm) <= self.SHORT_LIMIT and len(pcm)>self.consumed:
+            if self.stream_choices and 8000 <= len(pcm) <= self.STREAM_LIMIT and len(pcm)>self.consumed:
                 self.feed_choices(pcm,False)
-            elif len(pcm)>self.SHORT_LIMIT:
+            elif len(pcm)>self.STREAM_LIMIT:
                 self.constrained = None
                 self.stream_choices = False
 
@@ -415,16 +445,16 @@ class SeatDecoder:
             decoder = PartialTranscript(self.model)
         text = decoder.feed(pcm, final=True)
         if (self.expected is None and self.stream_choices and self.constrained is not None
-                and self.consumed <= len(pcm) <= self.SHORT_LIMIT):
+                and self.consumed <= len(pcm) <= self.STREAM_LIMIT):
             return text, self.feed_choices(pcm,True)
         return text, None
 
 
-def corroborated(audio, options, allowed):
+def corroborated(audio, options, allowed, reader=None):
     """Require two identical full readings with competing non-actions."""
     try:
-        reader = seat_rescue.decoder(options + GRAMMAR + VETO_WORDS +
-                                     ('hold on', 'stay off air', 'go away'))
+        reader = seat_rescue.decoder(options + GRAMMAR + VETO_WORDS + seat_rescue.FRAGMENTS +
+                                     ('hold on', 'stay off air', 'go away'), revision_only=True, reader=reader)
         def reading(rate):
             heard = seat_rescue.read(reader,audio,rate)
             return re.sub(r'^stay on the air because ', 'stay on air because ', heard)
@@ -436,7 +466,7 @@ def corroborated(audio, options, allowed):
     return ''
 
 
-def reason_command(audio, text):
+def reason_command(audio, text, reader=None):
     """Check an unclear opening against a grounded suffix heard in open speech."""
     words = normalize(text)
     if (not 24000 <= len(audio) <= 56000 or '?' in text or NEGATIVE.search(words)
@@ -449,7 +479,7 @@ def reason_command(audio, text):
     decision = interpret(words)
     if decision and decision[0]:
         return ''
-    match = re.fullmatch(r"(go [a-z]+|stay on [a-z]+|[a-z]+ on air) (?:because|[a-z]+ [a-z]+) (.+)", words)
+    match = re.fullmatch(r"(go [a-z]+|stay on [a-z]+|[a-z]+ on air) (?:because|the [a-z]+|[a-z]+) (.+)", words)
     if not match:
         return ''
     lead, reason = match.groups()
@@ -458,15 +488,15 @@ def reason_command(audio, text):
         return ''
     expected = 'go home' if lead.startswith('go ') else 'stay on air'
     if not words.startswith(lead+' because ') and not (
-            lead.endswith(' on air') and words.startswith(lead+' the ')):
+            lead.endswith(' on air') and not seat_rescue.PROTECTED.search(words)):
         return ''
     suffix = ' because '+reason
     candidate = expected+suffix
     options = tuple(cmd+suffix for cmd in DIRECTIONS+GUARDS)
-    return corroborated(audio, options, (candidate,))
+    return corroborated(audio, options, (candidate,), reader)
 
 
-def spoken_revision(audio, text):
+def spoken_revision(audio, text, reader=None):
     # A leading "no" may retract the first choice. Never ignore a negative,
     # uncertain or missing replacement, or infer a direction from a marker.
     words = normalize(text)
@@ -478,12 +508,96 @@ def spoken_revision(audio, text):
     if match[2] in HOLD+VETO_WORDS or seat_rescue.PROTECTED.search(match[2]):
         return ''
     choices = tuple(line for line in REVISIONS if ' '+match[1]+' ' in line)
-    heard = corroborated(audio, (), choices)
+    heard = corroborated(audio, (), choices, reader)
     if heard:
         tail = interpret(match[2])
         if tail is None or tail[0] == interpret(heard)[0]:
             return heard
     return ''
+
+
+# Model the whole spoken direction, including the rejected option. Ambiguous
+# alternatives compete acoustically but are never authorized as decisions.
+TRAVEL = ('go home', 'take the train')
+RADIO = ('stay', 'stay on air')
+SWITCHES = tuple(first+' '+marker+' '+last
+                 for before,after in ((TRAVEL,RADIO),(RADIO,TRAVEL))
+                 for first in before for last in after for marker in ('wait','actually'))
+FORMATS = TRAVEL + RADIO + ('catch the train','head home','stay here','keep broadcasting','finish the show')
+QUALIFIED = tuple(line for phrase in FORMATS
+                  for line in ('please '+phrase, phrase+' please', phrase+' tonight')) + (
+                      'take the train home','catch the train home')
+ALTERNATIVES = tuple(a+' or '+b for a in TRAVEL+RADIO for b in TRAVEL+RADIO)
+FULL_GRAMMAR = tuple(dict.fromkeys(GRAMMAR+SWITCHES+QUALIFIED+ALTERNATIVES+VETO_WORDS))
+
+
+def longer_direction(model, audio, text, reader=None):
+    words = normalize(text)
+    if (not 15000 <= len(audio) <= 56000 or not 3 <= len(words.split()) <= 9
+            or '?' in text or NEGATIVE.search(words) or UNCERTAIN.search(words)
+            or seat_rescue.PROTECTED.search(words)
+            or re.search(r"\b(?:help|how|when|where|should|hold|pause|back up|let me|"
+                         r"cancel|ignore|name|about|do|did|sorry|hang|again)\b", words)
+            or re.search(r"\b(?:wait|actually|scratch that|make that)$", words)):
+        return ''
+    decision = interpret(words)
+    if decision and decision[0] and (not decision[1] or phrases(decision[1])):
+        return ''
+    # A clear correction marker with a garbled opening can use the existing
+    # full-switch check. Never accept a replacement that contradicts the tail.
+    marker = re.search(r'\b(wait|actually)\b', words)
+    if marker and not decision:
+        tail = interpret(words[marker.end():])
+        choices = tuple(s for s in REVISIONS if ' '+marker.group()+' ' in s)
+        heard = corroborated(audio, (), choices, reader)
+        if heard and (tail is None or tail[0] == interpret(heard)[0]):
+            return heard
+    vote = None
+    for rate in (16000,17600,21000,22000):
+        pcm = audioop.ratecv(audio,2,1,8000,rate,None)[0]
+        heard = recognize_choice(model,bytes(4800)+pcm+bytes(4800),FULL_GRAMMAR,threshold=.85)
+        if not heard:
+            continue
+        if heard not in QUALIFIED+SWITCHES or (vote and heard != vote):
+            return ''
+        if vote == heard:
+            break
+        vote = heard
+    else:
+        return ''
+    target = interpret(vote)
+    if not target or not target[0]:
+        return ''
+    if vote in SWITCHES:
+        marker = 'wait' if ' wait ' in vote else 'actually'
+        if re.search(r'\b(wait|actually)\b',words) and marker not in words.split():
+            return ''
+        if marker in words.split():
+            final = interpret(words.split(marker,1)[1])
+            if final and final[0] != target[0]:
+                return ''
+    elif (re.search(r'\b(wait|actually)\b',words) or
+          any(m.lastgroup != target[0] for m in INTENT.finditer(words))):
+        return ''
+    return vote
+
+
+def unfinished(text):
+    # A dropped question word or a final homophone of "wait" must not
+    # be trimmed away by a later pass that only sees short commands.
+    return bool(re.search(
+        r"^(?:(?:should|could|can|do|would) )?we (?:finish|stay|go|keep|take|catch|head)\b|"
+        r"\b(?:train|home|stay|air|show|broadcasting|here) (?:wait|weight|white|way|actually)$",
+        normalize(text)))
+
+
+def check_sentence(model, audio, text, reader=None):
+    # These paths are disjoint. A reader is never reconfigured after use.
+    if NEGATIVE.search(normalize(text)):
+        return spoken_revision(audio,text,reader)
+    if re.search(r'\b(wait|actually)\b',text):
+        return longer_direction(model,audio,text,reader)
+    return reason_command(audio,text,reader) or longer_direction(model,audio,text)
 
 
 def seat_voice(call, listener, audio):
@@ -503,6 +617,8 @@ def seat_voice(call, listener, audio):
             raw, narrow = listener.transcribe(base64.b64encode(pcm).decode()), None
         text = raw.lower().strip(' .!,')
         if isinstance(listener, Listener):
+            if call.cue and unfinished(text):
+                return call.say(CLARIFY)
             negatives = REFUSALS if call.cue else ('do not borrow',)
             tail = getattr(decoder, 'unmatched_tail', False) is True
             if narrow is None or not call.cue:
@@ -512,7 +628,9 @@ def seat_voice(call, listener, audio):
                 narrow = recognize_choice(listener.model, bytes(6400)+pcm+bytes(9600), choices+negatives,
                                           inspect_words=inspect if call.cue else None)
             if call.cue and not narrow and getattr(listener,'short_model',None):
-                full = reason_command(audio,text) or spoken_revision(audio,text)
+                full = (decoder.prepared if isinstance(decoder,SeatDecoder)
+                        and decoder.expected == pcm and decoder.prepared is not None
+                        else check_sentence(listener.model,audio,text))
                 if full:
                     text = narrow = full
                     tail = False
