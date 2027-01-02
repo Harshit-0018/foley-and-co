@@ -111,6 +111,7 @@ def evaluate(listener,sample):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--strict',action='store_true',help='require over 99%% first attempts and all corrections')
     parser.add_argument('--voices',nargs='+',choices=VOICES,default=VOICES)
     parser.add_argument('--workers',type=int,choices=range(1,5),default=2)
     args = parser.parse_args()
@@ -142,7 +143,10 @@ def main():
           'of', 12*n, 'held', counts['held'], 'of', 4*n)
     assert counts['held']==4*n
     assert not counts['wrong'], 'A spoken choice was inverted or made without a clear direction'
-    assert 100*counts['correct'] > 95*12*n, 'Spoken commands must exceed 95% on the first attempt'
+    threshold = 99 if args.strict else 95
+    if 100*counts['correct'] <= threshold*12*n or args.strict and corrections['correct'] != 2*n:
+        raise SystemExit(f'Require more than {threshold}% first attempts' +
+                         (' and all corrections' if args.strict else ''))
 
 
 if __name__=='__main__':

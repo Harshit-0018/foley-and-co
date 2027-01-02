@@ -71,6 +71,9 @@ def load_sessions(*, voice_first=False, seat=False):
                     return bytes(1600).join(ready[ending] if i == 1 else voice(part.strip())
                                             for i,part in enumerate((before,found,after)) if part.strip())
         return voice(line)
+    if seat:
+        from seat_audio import prepare_answers
+        prepare_answers(narrate)
     retry=voice(REPAIR if seat else 'I lost that line. Press three to replay or zero to erase.')
     def session():
         call = Call(voice=narrate, writer=writer)

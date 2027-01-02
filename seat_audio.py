@@ -83,3 +83,21 @@ def exchange(cue, personal, beats, end):
         label += 'Nell uses the studio rhythm on the '+sound+'.'
     dry = audioop.mul(cue, 2, min(1, 26000/max(1, audioop.max(cue, 2))))
     return dry+bytes(2880)+synth(ticks, end)+bytes(1920), label
+
+
+def prepare_answers(voice):
+    """Warm only the four published personal-tap labels before accepting calls."""
+    labels = {}
+    for ticks in (STUDIO, (0, 18, 82)):
+        for end in ('home', 'stay'):
+            _, label = exchange(b'', True, ticks, end)
+            labels[label] = voice(label)
+    voice.seat_labels = labels
+
+
+def under_voice(prefix, cue_size, speech):
+    """Keep the original take dry. Lower Nell's answering effects under the label."""
+    bed = audioop.mul(prefix[cue_size:], 2, .52)
+    speech = audioop.mul(speech, 2, min(1, 20500/max(1, audioop.max(speech, 2))))
+    size = max(len(bed),len(speech))
+    return prefix[:cue_size]+audioop.add(bed.ljust(size,b'\0'),speech.ljust(size,b'\0'),2)+bytes(1600)

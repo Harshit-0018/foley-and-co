@@ -49,6 +49,20 @@ UNSEEN = {
 }
 
 
+HOLDOUT = {
+    'northern': (
+        'rhasspy/piper-voices', 'b35e8d70c72a6e090b48d2886a80bce91d8a9593',
+        'en/en_GB/northern_english_male/medium/en_GB-northern_english_male-medium',
+        '41199d55776c142c151e018cf77bea80ca5f01b7b834f81cd781df5b751bf2fb',
+        '0159d481609238e47e31114496d004b86d7b49d1f95a81adfb6e5ff758d99013'),
+    'amy': (
+        'rhasspy/piper-voices', 'b35e8d70c72a6e090b48d2886a80bce91d8a9593',
+        'en/en_US/amy/medium/en_US-amy-medium',
+        'cf9ccdec59f05adee47173f6fb4d89e8b0c5f30c178748d2572fe4efd1d2724c',
+        '27490c2197e3e7b566b051fc0b1dae21200e72b44c209731419effdbbe0789e5'),
+}
+
+
 def verify(path, digest):
     with path.open('rb') as src:
         if hashlib.file_digest(src,'sha256').hexdigest() != digest:
@@ -56,7 +70,7 @@ def verify(path, digest):
 
 
 def prepare(locale, *, install=False):
-    repo,revision,stem,model,config = (VOICES | EXTRA | UNSEEN)[locale]
+    repo,revision,stem,model,config = (VOICES | EXTRA | UNSEEN | HOLDOUT)[locale]
     for ext,digest in (('.onnx',model),('.onnx.json',config)):
         destination = ROOT/(locale+ext)
         if not destination.exists() and install:
@@ -85,7 +99,9 @@ if __name__ == '__main__':
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--extra', action='store_true', help='install Ryan and Southern English Female')
     group.add_argument('--unseen', action='store_true', help='install Lessac and Cori')
+    group.add_argument('--holdout', action='store_true', help='install Northern English Male and Amy')
     args = parser.parse_args()
-    for locale in (UNSEEN if args.unseen else EXTRA if args.extra else VOICES):
+    fixtures = HOLDOUT if args.holdout else UNSEEN if args.unseen else EXTRA if args.extra else VOICES
+    for locale in fixtures:
         prepare(locale,install=True)
         print(locale,'verified')

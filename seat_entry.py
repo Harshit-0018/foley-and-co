@@ -426,7 +426,7 @@ class SeatDecoder:
                     and audioop.rms(self.buffer[-320:],2) > 300):
                 self.allocated = True
                 try:
-                    self.reader = seat_rescue.acoustic_reader(revision_only=True)
+                    self.reader = seat_rescue.acoustic_reader(revision_only=True, streaming=True)
                 except (ImportError, OSError, RuntimeError, ValueError):
                     pass
             # Wait for 250 ms before allocating a second decoder for a fragment.
@@ -565,6 +565,11 @@ def longer_direction(model, audio, text, reader=None):
     for rate in rates:
         pcm = audioop.ratecv(audio,2,1,8000,rate,None)[0]
         heard = recognize_choice(model,bytes(4800)+pcm+bytes(4800),FULL_GRAMMAR,threshold=.85)
+        if not heard and rate < 16000:
+            # A shifted frame boundary can recover a quiet final syllable.
+            # It replaces an empty reading and never adds a second vote at
+            # the same rate. Keep the full vocabulary and confidence floor.
+            heard = recognize_choice(model,bytes(3360)+pcm+bytes(4800),FULL_GRAMMAR,threshold=.85)
         if not heard:
             continue
         if rate < 16000 and not heard.endswith(' tonight'):
@@ -599,7 +604,8 @@ def unfinished(text):
     return bool(re.search(
         r"^(?:should|could|would|can|and|that|do|did) (?:you|i) (?:finish|stay|go|keep|take|catch|head)\b|"
         r"^(?:(?:should|could|can|do|would) )?we (?:finish|stay|go|keep|take|catch|head)\b|"
-        r"\b(?:train|home|stay|air|show|broadcasting|here) (?:wait|weight|white|way|actually)$",
+        r"\b(?:train|home|stay|air|show|broadcasting|here) (?:wait|weight|white|way|wade|wide|weigh|actually)$|"
+        r"^(?:the |a )?(?:train|trade|drain|dream) (?:wait|weight|white|way|wade|wide|weigh)$",
         normalize(text)))
 
 
@@ -689,6 +695,37 @@ def check_sentence(model, audio, text, reader=None):
     return reason_command(audio,text,reader) or longer_direction(model,audio,text)
 
 
+def repair_fragment(model, audio, pcm, text, narrow):
+    """Resolve a broken negative-sounding lead only with full competing readings."""
+    if (not 16000 <= len(pcm) <= 96000 or not re.fullmatch(r"no [a-z' ]+",text)
+            or seat_rescue.PROTECTED.search(text) or UNCERTAIN.search(text)
+            or NEGATIVE.search(text[3:]) or INTENT.search(text)):
+        return ''
+    paused = bytes(2880) in pcm.strip(b'\0')
+    if (not narrow and not paused and len(pcm)<48000 and re.fullmatch('no [a-z]+',text)):
+        # Recheck a missing constrained result at a different frame offset.
+        # Keep unknown words, both commands and both refusals in competition.
+        narrow = recognize_choice(model,bytes(3360)+pcm+bytes(6400),ENDINGS+REFUSALS)
+    if narrow == 'go home' and len(pcm) < 48000 and re.fullmatch('no [a-z]+',text):
+        # Include the literal reading and common non-actions in the same
+        # search. A single positive hypothesis never overrules a refusal.
+        options = GRAMMAR+(text,'no known','no home','no one','no go home','not home')
+        try:
+            reader = seat_rescue.decoder(options,revision_only=True)
+            rates = (17200,18000) if paused else (19200,21000)
+            if all(seat_rescue.read(reader,audio,rate) == narrow for rate in rates):
+                return narrow
+        except (ImportError, RuntimeError, OSError, ValueError):
+            pass
+    elif paused and not narrow:
+        # A pause can mask a switch. Require an open correction marker and
+        # two agreeing constrained readings of the complete replacement.
+        other = PartialTranscript(model).feed(bytes(4800)+compact_pause(pcm),final=True)
+        if re.fullmatch(r'(?:no )+(?:actually|wait) [a-z]+',other):
+            return second_opinion(model,pcm,other,'')
+    return ''
+
+
 def seat_voice(call, listener, audio):
     """Only reversible choices use constrained recognition. No speech starts capture."""
     started = time.monotonic()
@@ -716,6 +753,11 @@ def seat_voice(call, listener, audio):
                     tail = trailing_voice(pcm, words[-1]['end']-.20)
                 narrow = recognize_choice(listener.model, bytes(6400)+pcm+bytes(9600), choices+negatives,
                                           inspect_words=inspect if call.cue else None)
+            if (call.cue and not tail and (not narrow or narrow == 'go home' and text != 'no known')
+                    and getattr(listener,'short_model',None)):
+                repaired = repair_fragment(listener.model,audio,pcm,text,narrow)
+                if repaired:
+                    text = narrow = repaired
             if call.cue and not narrow and getattr(listener,'short_model',None):
                 full = (decoder.prepared if isinstance(decoder,SeatDecoder)
                         and decoder.expected == pcm and decoder.prepared is not None

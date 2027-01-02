@@ -86,6 +86,75 @@ The stress probe shares three render slots across 34 batches of three synthetic 
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
 
+#### Phase 53 speech and timing
+
+The strict four-voice run scored **239/240 (99.58%)** on first attempts and **40/40** on mid-sentence corrections. Three audio workers consumed 73.0% of four shared logical CPUs. One SLT “go home” sample with a 20 ms dropout needed clarification. There were no wrong endings. All 80 controls held. An earlier run also scored 239/240 with a 71.3% background share.
+
+| Additional synthetic checks | First attempt | Controls held |
+| --- | ---: | ---: |
+| AWB and Kal in three room conditions | 72/72 | 24/24 |
+| Ryan and Southern English Female | 32/32 | 16/16 |
+| Extra wording after fixes | 24/24 | 24/24 |
+| Lessac and Cori | 24/24 | 12/12 |
+| Northern English Male and Amy on first exposure | 23/24 | 12/12 |
+| Northern English Male and Amy after adding “go on air” | 24/24 | 12/12 |
+
+The room run included 12 corrections and used 73.7% background CPU. The Ryan and Southern English Female run used 72.1%. The remaining rows used no dedicated background mixers. The two new voices are now regression fixtures. There are no human recordings in this benchmark.
+
+One development run acted on “take the train, wait” in the extra wording check. Another held all controls but missed “keep broadcasting tonight.” The final checks cover more unfinished correction endings and retry an empty time-qualified hypothesis at a shifted frame boundary. Two rates still have to agree. All 42 separate question and refusal cases held. The fallback-only probe held all 96 controls.
+
+**Complex turns**
+
+The separate-core run used four directions in two voices, one turn at a time. All eight reached the correct acknowledged ending and retained the expected detail. All eight first taps arrived under 850 ms. All eight spoken labels began under two seconds. Times start at the last active 8 kHz frame and include the normal endpoint pause.
+
+| Direction | SLT tap | RMS tap | SLT voice | RMS voice |
+| --- | ---: | ---: | ---: | ---: |
+| Stay actually go home | 684 ms | 590 ms | 1,665 ms | 1,571 ms |
+| Go home actually stay | 667 ms | 584 ms | 1,647 ms | 1,565 ms |
+| Go home because family matters | 800 ms | 583 ms | 1,783 ms | 1,563 ms |
+| Stay on air because people are listening | 806 ms | 825 ms | 1,787 ms | 1,806 ms |
+
+Median time to first tap was 675.5 ms. Median time to the first spoken label was 1,656 ms. The label describes the sound. The personalized ending follows it. The full performances took 14.9 to 20.9 seconds through the final playback mark.
+
+**Load sensitivity.** An earlier run overlapped the accuracy benchmark on the same CPUs after the first two turns. All eight decisions were correct, but only five first taps met 850 ms. The slowest took 2,042 ms. The first separate-core run passed 8/8 with an 830 ms maximum on CPUs 4–7. The table shows the final run on CPUs 0–3 while the sustained load test ran on CPUs 4–7. Keep separate CPU capacity for complex speech. These are local synthetic measurements. They exclude network, handset and carrier delay and provide no guarantee for spontaneous callers.
+
+**Short commands under load**
+
+| Development run | Under 1 s | Clarifications | Timeouts | Median | p95 | Slowest resolved | Background CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mixed, before short-command repair | 499/500 | 1 | 0 | 424 ms | 588 ms | 804 ms | 73.0% |
+| Sustained, first repair | 499/500 | 1 | 0 | 426 ms | 592 ms | 836 ms | 70.8% |
+| Sustained, revised recognition | 498/500 | 0 | 0 | 427 ms | 826 ms | 1,151 ms | 71.7% |
+| Sustained, same code on separate CPUs | 498/500 | 0 | 0 | 426 ms | 821 ms | 1,214 ms | 72.1% |
+| Sustained, isolated from other suites | 500/500 | 0 | 0 | 427 ms | 822 ms | 970 ms | 72.0% |
+
+The first two runs each missed one SLT “go home” turn. An ambiguous reading prompted clarification. The short-command repair retries a missing constrained result with a shifted frame boundary and keeps explicit refusals in the same vocabulary. These are separate runs. No retries count as successful first attempts. The revised run included two late replies in one batch on CPUs 4–7. The repeat on CPUs 0–3 used the same code, workload and thresholds. The two runs overlapped for about two minutes on disjoint CPUs. The mixed schedule was measured before the last repair. The last sustained test ran alone with three mixers, using the built-in five-second CPU selection probe and niceness increment 19. That gives foreground recognition higher priority when jobs contend. The other rows use increment 10. The CPU column measures the actual share consumed by the mixers in each run.
+
+**What changed**
+
+The Seat line keeps its 420, 580 and 640 ms pause rules. After at least 1.2 seconds of speech span and 60 ms of inactivity, the input window zeros only frames with RMS at most 36 and peak at most 160 in signed 16-bit PCM. Both streaming and final recognition see the same frames. A provisional result still needs an exact match. The prewarmed PocketSphinx reader uses a smaller acoustic search while checking long directions.
+
+The new recovery path for a short, unclear negative-sounding fragment needs a narrow command plus two matching acoustic readings against competing phrases, including the literal transcript. For a correction obscured by an internal digital pause, a separate open reading must recover a correction marker before two constrained readings can confirm the switch. Questions, incomplete switches and refusals have dedicated tests. “Go on air” can now direct Felix to keep broadcasting.
+
+The local phone renderer precomputes four public labels at startup. The caller's original taps play alone. Felix describes Nell's reply over softer answering effects. The timing probe checks the first spoken sound inside the 180 ms gap before Nell's first hit. This prevents a bell or click from counting as speech. The complete ending and loopback acknowledgement still have to pass, including the expected story detail.
+
+**Reproduce the checks**
+
+Use the [existing speech setup](#phase-49-timing) and the extra voices from [Phase 52](#phase-52-speech-and-timing). The two new test-only voices use the pinned [Northern English Male](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_GB/northern_english_male/medium) and [Amy](https://huggingface.co/rhasspy/piper-voices/tree/b35e8d70c72a6e090b48d2886a80bce91d8a9593/en/en_US/amy/medium) files. Run the first command once to install and verify their checksums. Run the probes separately. The load tests require four available Linux CPUs.
+
+```sh
+python seat_fixtures.py --holdout
+python seat_unseen_check.py --holdout
+python seat_question_check.py
+python seat_complex_check.py --strict
+python seat_load_check.py --select-four --accuracy --strict
+python seat_load_check.py --select-four --background-nice 10 --extended
+python seat_load_check.py --select-four --background-nice 10 --sustained
+python seat_load_check.py --select-four --background-nice 19 --sustained
+```
+
+The extended test runs four groups of 125 warm turns with concurrent callers in the second group. The sustained test runs all four groups in batches of up to three. Each group loads a new listener and exercises one unscored warmup. Both modes use two short commands, “go home” and “stay on air,” in SLT and RMS. Both verify the selected branch from the audio, count clarifications as misses and fail on any measured turn at or above one second. Three background workers continuously process audio on the same four CPUs with the indicated niceness increment. They must consume at least half of the four CPUs' combined capacity.
+
 #### Phase 52 speech and timing
 
 | Synthetic directions | First attempt | Controls held | Wrong endings | Mixer CPU share |

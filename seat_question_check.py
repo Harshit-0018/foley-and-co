@@ -9,7 +9,9 @@ QUESTIONS = ("can you catch the last train", "can't you catch the last train",
              "maybe catch the last train", "should i catch the last train",
              "should you catch the last train", "do not catch the last train",
              "what if you catch the last train", "can't you last dream",
-             "if you finish the show", "do not finish the show", "never finish the show")
+             "if you finish the show", "do not finish the show", "never finish the show",
+             "no helen", "no one", "no down", "no home", "no go home",
+             "do not go on air", "should you go on air", "go on air or go home")
 
 
 def main():

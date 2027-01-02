@@ -31,7 +31,7 @@ HOME = (r"(?:go|head) home to (?:nell|your sister)|go (?:back )?home|head (?:bac
         r"(?:take|catch|board|get on|ride) (?:that |the |your |this )?(?:last )?train|"
         r"(?:go (?:and )?see|join|go to|go with|choose|go back to) (?:nell|your sister)|"
         r"leave (?:the )?(?:studio|station)|home")
-STAY = (r"stay (?:on (?:the )?air|(?:at|in) the (?:studio|station)|here|put|behind)|"
+STAY = (r"go on (?:the )?air|stay (?:on (?:the )?air|(?:at|in) the (?:studio|station)|here|put|behind)|"
         r"keep (?:the )?(?:station |show |broadcast )?(?:on (?:the )?air|going|running|alive)|"
         r"keep (?:broadcasting|talking)|finish (?:the |your )?(?:show|shift)|"
         r"remain on air|choose (?:the )?station|stay with (?:the |your )?(?:listeners|audience|show)|"

@@ -109,14 +109,25 @@ def run(probe, background_nice=0):
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--accuracy',action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--sustained',action='store_true',help='500 paced turns with concurrent callers throughout')
+    mode.add_argument('--extended', action='store_true', help='run 500 paced turns')
+    mode.add_argument('--accuracy',action='store_true')
+    parser.add_argument('--strict',action='store_true',help='enforce Phase 53 accuracy and correction targets')
     parser.add_argument('--background-nice',type=int,choices=range(20),default=0,
                         help='lower the priority of background jobs by this amount on Linux')
     parser.add_argument('--select-four',action='store_true',
                         help='choose four fixed CPUs by preflight Linux steal time')
     args = parser.parse_args()
+    if args.strict and not args.accuracy:
+        parser.error('--strict requires --accuracy')
     if args.select_four:
         select_four()
-    probe = (['seat_speech_matrix.py','--workers','2'] if args.accuracy
-             else ['seat_speech_timing.py','--suite'])
+    if args.accuracy:
+        probe = ['seat_speech_matrix.py','--workers','2']
+        if args.strict:
+            probe.append('--strict')
+    else:
+        mode = '--sustained' if args.sustained else '--extended' if args.extended else '--suite'
+        probe = ['seat_speech_timing.py',mode]
     run(probe,args.background_nice)

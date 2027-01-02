@@ -1,10 +1,11 @@
 """First attempts on two extra synthetic voices. No retry or audio fitting."""
+import argparse
 import audioop
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from seat_field_check import trial
-from seat_fixtures import UNSEEN
+from seat_fixtures import UNSEEN, HOLDOUT
 from seat_speech_matrix import synthesize
 from seat_stress_check import template
 from speech import Listener
@@ -20,11 +21,14 @@ CASES = {
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--holdout',action='store_true',help='run the Phase 53 voice pair')
+    args = parser.parse_args()
     listener = Listener(seat=True)
     template(0)
     total = Counter()
     with ThreadPoolExecutor(2) as pool:
-        for voice in UNSEEN:
+        for voice in (HOLDOUT if args.holdout else UNSEEN):
             render = synthesize(voice)
             tasks = []
             for expected, phrases in CASES.items():

@@ -63,6 +63,13 @@ class SpeechWindow:
                         limit = 32
                     elif voiced >= 45:
                         limit = 29
+                # Gate the very faint tail of a long Seat utterance after
+                # 60 ms of inactivity. Keep every frame and the same endpoint.
+                # Apply before both streaming and final recognition so only
+                # identical PCM can reuse a provisional result.
+                if (self.phrase_grace and voiced >= 60 and self.quiet >= 4
+                        and level <= 36 and audioop.max(frame,2) <= 160):
+                    self.samples[-1] = bytes(size)
                 if self.quiet >= limit or len(self.samples)-self.preroll >= 550:
                     audio = b''.join(self.samples)
                     self.endpoint_ms = self.quiet*20

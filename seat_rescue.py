@@ -26,13 +26,14 @@ PROTECTED = re.compile(
     r"either|neither|both|instead|because|since|joking|kidding|changed my mind)\b")
 
 
-def acoustic_reader(revision_only=False):
+def acoustic_reader(revision_only=False, *, streaming=False):
     # Keep the mutable acoustic state and word timings local to this turn.
     from pocketsphinx import Decoder
     # Keep more competing word paths for noisy directions. Corrections
     # already have an acoustic anchor and use the smaller search.
     beam, phone, word = ((1e-54,1e-50,1e-46) if revision_only else (1e-85,1e-70,1e-65))
     return Decoder(lm=None, loglevel='FATAL', remove_noise=False, bestpath=False,
+                     ds=2 if streaming else 1, topn=2 if streaming else 4,
                      beam=beam, pbeam=phone, wbeam=word)
 
 

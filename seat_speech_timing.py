@@ -97,28 +97,35 @@ async def run(turns=30, concurrent=False, *, collect=False):
     assert len(times)==turns and median(times)<1200 and times[ceil(.95*turns)-1]<2200
 
 
-async def suite():
+async def suite(group_size=30, *, sustained=False):
     """Repeat the Phase 44 mix with a fresh model and one cold turn per group."""
+    total = 4*group_size
     times = []
     deadlines = 0
-    for number, concurrent in enumerate((False,True,False,False),1):
+    groups = (True,)*4 if sustained else (False,True,False,False)
+    for number, concurrent in enumerate(groups,1):
         print('Group',number,'streams',3 if concurrent else 1,flush=True)
-        batch, timeout_count = await run(concurrent=concurrent,collect=True)
+        batch, timeout_count = await run(group_size,concurrent=concurrent,collect=True)
         times.extend(batch)
         deadlines += timeout_count
     times.sort()
     fast = sum(ms<1000 for ms in times)
-    print('Resolved',len(times),'/120, deadlines',deadlines,'under 1s',fast,
+    print('Resolved',len(times),f'/{total}, deadlines',deadlines,'under 1s',fast,
           'p50',median(times) if times else None,
           'p95',times[ceil(.95*len(times))-1] if times else None,'max',max(times,default=None))
-    assert len(times)==120 and not deadlines, 'Missed spoken choices'
-    assert fast==120, 'One or more responses took at least a second'
+    assert len(times)==total and not deadlines, 'Missed spoken choices'
+    assert fast==total, 'One or more responses took at least a second'
 
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--suite',action='store_true',help='check 120 warm choices against the one-second goal')
+    mode.add_argument('--extended',action='store_true',help='check 500 warm choices, including 125 concurrent turns')
+    mode.add_argument('--sustained',action='store_true',help='500 turns in batches of up to three throughout')
     mode.add_argument('--concurrent', action='store_true', help='send three callers at a time')
     args = parser.parse_args()
-    asyncio.run(suite() if args.suite else run(concurrent=args.concurrent))
+    if args.suite or args.extended or args.sustained:
+        asyncio.run(suite(30 if args.suite else 125,sustained=args.sustained))
+    else:
+        asyncio.run(run(concurrent=args.concurrent))

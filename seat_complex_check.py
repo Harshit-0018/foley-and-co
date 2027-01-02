@@ -1,4 +1,5 @@
 """Paced local 8 kHz speech through the last outbound frame and loopback mark."""
+import argparse
 import asyncio
 import audioop
 from copy import deepcopy
@@ -8,7 +9,7 @@ from foley import decode
 from inbound_slots import RenderBudget
 from local_ai import Writer
 from neural_voice import Narrator
-from seat_audio import exchange
+from seat_audio import prepare_answers
 from seat_entry import SeatStream
 from seat_speech_timing import fixture
 from seat_stress_check import template
@@ -26,7 +27,6 @@ async def trial(listener, narrator, writer, budget, frames, expected, detail):
     call = deepcopy(template(0))
     call.engine, call.writer = narrator, writer
     call._audio.clear()
-    prefix, _ = exchange(call.cue, True, call.seat.beats, expected)
     link = SeatStream(call, listener)
     link.run_native = budget.run
     link.chat = link.disclosed = True
@@ -62,7 +62,9 @@ async def trial(listener, narrator, writer, budget, frames, expected, detail):
                 pcm = decode([item['media']['payload']])
                 if first is None and audioop.rms(pcm,2)>800:
                     first = elapsed
-                voice = pcm[max(0,len(prefix)-offset):]
+                # In the mixed version count speech only in the silent gap
+                # before Nell's first hit. No bell or click can trigger it.
+                voice = pcm[max(0,len(call.cue)-offset):max(0,len(call.cue)+2880-offset)]
                 if voice and spoken is None and audioop.rms(voice,2)>300:
                     spoken = elapsed
                 offset += len(pcm)
@@ -78,8 +80,9 @@ async def trial(listener, narrator, writer, budget, frames, expected, detail):
         call.close()
 
 
-async def main():
+async def main(strict=False):
     models = Listener(seat=True), Narrator(), Writer(), RenderBudget(3)
+    prepare_answers(models[1])
     results = []
     for voice in ('slt','rms'):
         for words, expected, detail in CASES:
@@ -89,7 +92,14 @@ async def main():
     print('Fully grounded',sum(row[0]=='correct' for row in results),'of',len(results))
     if any(row[0] != 'correct' for row in results):
         raise SystemExit('Review unresolved or incorrect complex directions')
+    taps = sum(row[1]<850 for row in results)
+    labels = sum(row[2]<2000 for row in results)
+    print('Foley under 850 ms',taps,'narration under 2 s',labels)
+    if strict and (taps != len(results) or labels != len(results)):
+        raise SystemExit('Complex speech exceeded a latency target')
 
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--strict',action='store_true',help='require every tap under 850 ms and voice under 2 s')
+    asyncio.run(main(parser.parse_args().strict))

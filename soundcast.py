@@ -5,7 +5,7 @@ import json
 import re
 from dataclasses import replace
 from seat_dialogue import Memory, interpret, decide, normalize, CLARIFY, EXPLAIN
-from seat_audio import pattern, exchange
+from seat_audio import pattern, exchange, under_voice
 from pathlib import Path
 from struct import iter_unpack
 
@@ -119,6 +119,10 @@ def seat_turn(call, cue):
                 if call.defer_render:
                     return [('seat', cue)]
                 prefix, label = exchange(call.cue, call.source == 'mic', state.beats, end)
+                labels = getattr(call.engine,'seat_labels',None)
+                overlay = labels.get(label) if isinstance(labels,dict) else None
+                if overlay:
+                    prefix = under_voice(prefix,len(call.cue),overlay)
                 if call.on_opening:
                     call.on_opening(prefix)
                 started = time.monotonic()
@@ -130,6 +134,10 @@ def seat_turn(call, cue):
                 if call.seat.line:
                     intro += call.seat.line+' '
                 line = label+' '+intro+SCORE[end]+' Your story code is seat '+key+' '+end+'.'
+                if overlay:
+                    events = call.say(line[len(label)+1:], prefix=prefix)
+                    call.info['lines'] = [line]
+                    return events
                 return call.say(line, prefix=prefix)
     words = cue.split()
     if len(words) not in (2, 3) or words[0] not in ('seat','cast') or words[1] not in ROLES:
