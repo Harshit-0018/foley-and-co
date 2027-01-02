@@ -86,6 +86,62 @@ The stress probe shares three render slots across 34 batches of three synthetic 
 
 The suite runs four groups of 30 warm choices, with three streams in the second group and a single stream in each other group. Each group starts a new listener, prints model startup time and excludes one cold turn. The suite fails if a branch is wrong, any request times out, or any warm response takes at least a second. A separate voice check exercises refusals, ambiguity and explanations.
 
+#### Phase 54 speech and timing
+
+These are local 8 kHz synthetic speech checks. No live calls, carrier timing or human recordings are included. The timing clock starts at the last active input frame and stops at the first audible Foley tap. We measure the start of narration separately.
+
+**First attempts**
+
+| Voice set | Correct directions | Controls left undecided |
+| --- | ---: | ---: |
+| SLT, RMS, British and Indian English, five conditions | 240/240 | 80/80 |
+| AWB and Kal, three room conditions | 72/72 | 24/24 |
+| Ryan and Southern English Female | 32/32 | 16/16 |
+| Additional wording on those two voices after the fix | 24/24 | 24/24 |
+| Lessac and Cori | 24/24 | 12/12 |
+| Northern English Male and Amy | 24/24 | 12/12 |
+
+The first three probes used three audio mixers sharing four logical CPUs (71.6%, 74.6% and 74.8% background CPU respectively). The first two included 40 and 12 mid-sentence corrections, all correct. A second four-voice run scored 240/240 with 80/80 controls at 63.4% background CPU. The last three rows had no dedicated mixer load. Separate question and refusal tests held 42/42 and the fallback check held 96/96.
+
+Phase 53's missed “go home” now survives a single 20 ms digital dropout in the fixture. Only the verification copy bridges the gap, with voiced frames on both sides and two matching readings required. In an initial extra wording run, “take the train, wait” was transcribed as “the train like” and triggered a wrong ending. The unfinished-direction check now asks for clarification. These are regression fixtures, so a perfect score here cannot predict accuracy for new callers.
+
+Thirty additional **transcript** requests cover trouble hearing, pausing, replacing a take, asking for both endings and replay. Felix gives keypad guidance and preserves the confirmed take. For example, “How can I erase everything?” explains which key to use. It cannot erase the sound by voice.
+
+**Latency under load**
+
+Each 500-turn round uses four groups of 125 paced turns, up to three concurrent streams throughout. Each fresh listener has one unscored warm-up. SLT and RMS say “go home” and “stay on air.” The test checks the reply pulse against the chosen ending.
+
+| Staggered load | Under 1 s | Median | p95 | Maximum | Background CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Round 1 | 490/500 | 438 ms | 880 ms | 1,337 ms | 68.6% |
+| Round 2 | 481/500 | 436 ms | 921 ms | 1,330 ms | 68.6% |
+| Round 3 | 493/500 | 436 ms | 905 ms | 1,206 ms | 68.3% |
+
+All 1,500 choices resolved correctly, with zero timeouts. **36 taps were late.** The first two rounds overlapped with other suites on separate CPUs. Linux reported 21–25% CPU steal across the rounds. Two additional continuous-load series were interrupted by workspace disconnections. Their completed first rounds reached 499/500 (1,008 ms maximum, 70.7% background CPU) and 490/500 (1,533 ms maximum, 70.9% background CPU). Neither qualifies as a completed streak.
+
+The eight complex turns used one caller at a time, with spoken corrections or reasons, local recognition, narration and playback through the final loopback mark. All eight decisions and story details were correct in each probe.
+
+| Complex directions | Tap under 850 ms | Slowest tap | Narration under 2 s |
+| --- | ---: | ---: | ---: |
+| Continuous mixers, initial run | 6/8 | 920 ms | 8/8 |
+| Staggered mixers during concurrent testing | 4/8 | 1,473 ms | 7/8 |
+| Continuous mixers, other suites finished | 4/8 | 1,266 ms | 7/8 |
+
+These results describe the local development build. A workspace disconnection required restoring edits from captured code against the Phase 53 baseline. The restored files need a fresh run before treating these measurements as verification of this commit.
+
+**Reproduce locally**
+
+Install the [speech dependencies](#phase-49-timing) and fixtures from [Phase 53](#phase-53-speech-and-timing) and earlier checks. Run each probe separately on a Linux machine with four available CPUs. A failed round fails the streak. The runner never substitutes a later round for a failed one.
+
+```sh
+python seat_load_check.py --select-four --accuracy --perfect --background-nice 19
+python seat_load_check.py --select-four --complex --background-nice 19
+python seat_load_check.py --select-four --streak --background-nice 19
+python seat_load_check.py --select-four --streak --balanced --background-nice 19
+```
+
+The default load uses three continuous resampling workers. The optional balanced profile uses four workers, one per CPU, staggered by 5 ms with 15 ms of work per 20 ms period. It requires at least 65% measured background CPU. Both profiles share the same CPUs with recognition. Niceness 19 gives foreground speech priority.
+
 #### Phase 53 speech and timing
 
 The strict four-voice run scored **239/240 (99.58%)** on first attempts and **40/40** on mid-sentence corrections. Three audio workers consumed 73.0% of four shared logical CPUs. One SLT “go home” sample with a 20 ms dropout needed clarification. There were no wrong endings. All 80 controls held. An earlier run also scored 239/240 with a 71.3% background share.

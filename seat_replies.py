@@ -40,6 +40,28 @@ def reflection(choice, detail):
     return choice + (' because you brought up '+detail if detail else '')
 
 
+def studio_help(call, words):
+    """Only complete, non-acting requests. Never interpret a partial command here."""
+    words = FILLERS.sub('', words)
+    state = call.seat
+    if re.fullmatch(r"(?:i (?:can't|cannot|can barely|couldn't) hear you|you(?:'re| are) (?:breaking up|too fast)|i missed (?:that|the question)|the line is breaking up|say that more slowly|can we use the keypad)", words):
+        return ("Let's use the keys. Five for home. Six to stay. Three to replay." if call.cue else
+                "Let's use the keys. One records three seconds. Two borrows my knocks.")
+    if re.fullmatch(r"(?:can (?:i|we) (?:pause|turn off the mic|stop listening)|how (?:do|can) i (?:mute|pause|turn off the microphone)|are you still listening|please stop listening)", words):
+        return "Press pound to switch listening off or on. Zero erases your take and stops listening."
+    if re.fullmatch(r"(?:how (?:do|can) i (?:start over|redo (?:that|my sound)|replace my take|erase everything)|can i (?:start again|try another sound|record it again)|i (?:messed up|made a mistake))", words):
+        return "One replaces your take with a new recording. Zero erases it. I'll wait for a key."
+    if re.fullmatch(r"(?:can (?:we|you|i) (?:do|have|hear|choose) both(?: endings)?|what if (?:we|you|i) (?:do|choose|pick) both|why (?:can't|not) (?:we )?(?:do )?both|you (?:choose|decide|pick)(?: for me)?|surprise me|flip a coin)", words):
+        status = 'Your '+state.choice+' ending is still here.' if state.choice else "I haven't picked an ending."
+        return status+" Five plays the home ending. Six keeps me on air. You can try both."
+    if re.fullmatch(r"(?:can i hear (?:my sound|that|it) again|how do i replay (?:it|that)|was that (?:me|my sound)|whose sound was that|what did i record)", words):
+        if not call.cue:
+            return "There's no take yet. One records your sound. Two borrows my knocks."
+        source = 'Those are the studio knocks.' if call.source == 'studio' else 'That is your recorded sound.'
+        return source+' Press three to replay it.'
+    return ''
+
+
 def follow_up(call, words, role):
     """Resolve indirect references against this take. No free text in callbacks."""
     words = FILLERS.sub('', words)

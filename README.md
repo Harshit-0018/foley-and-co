@@ -4,6 +4,8 @@ A voice-first radio studio for the Twilio Voice AI Hackathon · Track 2. You mak
 
 **[▶ Try the live demo on GitHub Pages](https://harshit-0018.github.io/foley-and-co/)** · No installation, sign-in or microphone required for playback.
 
+**Hear your rhythm change the story.** Open **Call Felix → Use buttons only → Record knocks**. Tap twice, pause, then tap once. Play **The Last Seat**, choose **Go home**, then switch to **Stay on air**. Listen for your pause in the platform bell and the transmitter clicks. You can also borrow the studio signal. [Full browser walkthrough](#cast-a-sound-in-the-last-seat).
+
 **Phone testing stays offline.** The [repeat inbound service](PHONE.md#repeat-inbound-calls) supports three concurrent reservations and redial after hangup. Both phone factories default to disabled. The public browser demo does not place calls.
 
 ## Rehearse the phone opening
@@ -16,22 +18,9 @@ Try **“What if nobody listens?”** before you decide. Change your mind with *
 
 Try **“Go home because dinner is ready.”** Then change the ending with **“Hold on, stay on air because of the storm.”** Ask **“And her?”**, **“What changed between the two?”** or **“Why did I originally choose that?”** Felix can connect the meal, the storm and your sound to different points in the story. Try **“Wait, let me finish”** during a reply to return to the last confirmed choice.
 
-**[Phase 53 offline results](PHONE.md#phase-53-speech-and-timing)**
+Try **“Go home, actually stay.”** Felix should keep broadcasting. Compare **“Take the train, wait.”** He should ask for clarification. Ask **“Was that my sound?”** to check whether the take came from you or the studio.
 
-Try **“Go home, actually stay.”** Felix should keep broadcasting. Compare **“Go home or stay”** and **“Take the train, wait.”** Both should leave the decision open.
-
-| Synthetic speech check | Result |
-| --- | --- |
-| Original four voices under load | 239/240 first attempts (99.58%), 240/240 after clarification |
-| Mid-sentence corrections | 40/40 |
-| AWB and Kal under load | 72/72 |
-| Ryan and Southern English Female under load | 32/32 |
-| Additional wording, final run | 24/24 |
-| Northern English Male and Amy | 23/24 initially, 24/24 after fixes |
-| Complex directions, one caller | 8/8 under 850 ms, 825 ms maximum |
-| Short commands, up to three callers under load | 500/500 under one second, 970 ms maximum |
-
-Timing starts at the last active speech frame and ends at the first audible Foley tap. The final load test ran three lower-priority mixers at 72% combined CPU usage. Two earlier runs with higher mixer priority reached 498/500. The median was 427 ms for short commands and 675.5 ms for complex turns. Spoken labels started within 1,806 ms for all eight complex turns. The complex test had separate CPU capacity. Only 5/8 met the 850 ms target when competing with another benchmark on the same cores. These local synthetic results exclude human callers, network and carrier latency.
+[Phase 54 offline speech results and test commands](PHONE.md#phase-54-speech-and-timing) cover synthetic speech, missed deadlines and the difference between a first audible tap and Felix speaking.
 
 ## Cast a sound in The Last Seat
 

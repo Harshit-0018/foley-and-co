@@ -111,6 +111,7 @@ def evaluate(listener,sample):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--perfect',action='store_true',help='require every first attempt and correction')
     parser.add_argument('--strict',action='store_true',help='require over 99%% first attempts and all corrections')
     parser.add_argument('--voices',nargs='+',choices=VOICES,default=VOICES)
     parser.add_argument('--workers',type=int,choices=range(1,5),default=2)
@@ -141,12 +142,20 @@ def main():
     n = len(args.voices)*len(CONDITIONS)
     print('First attempt', counts['correct'], 'with one clarification', counts['correct']+counts['recovered'],
           'of', 12*n, 'held', counts['held'], 'of', 4*n)
-    assert counts['held']==4*n
-    assert not counts['wrong'], 'A spoken choice was inverted or made without a clear direction'
-    threshold = 99 if args.strict else 95
-    if 100*counts['correct'] <= threshold*12*n or args.strict and corrections['correct'] != 2*n:
+    check_scores(counts,corrections,n,strict=args.strict,perfect=args.perfect)
+
+
+def check_scores(counts, corrections, n, *, strict=False, perfect=False):
+    if counts['held'] != 4*n:
+        raise SystemExit('Every control must leave the choice open')
+    if counts['wrong']:
+        raise SystemExit('A spoken choice was inverted or made without a clear direction')
+    if perfect and (counts['correct'] != 12*n or corrections['correct'] != 2*n):
+        raise SystemExit('Require every direction and correction on the first attempt')
+    threshold = 99 if strict else 95
+    if 100*counts['correct'] <= threshold*12*n or strict and corrections['correct'] != 2*n:
         raise SystemExit(f'Require more than {threshold}% first attempts' +
-                         (' and all corrections' if args.strict else ''))
+                         (' and all corrections' if strict else ''))
 
 
 if __name__=='__main__':

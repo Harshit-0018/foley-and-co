@@ -67,8 +67,12 @@ class SpeechWindow:
                 # 60 ms of inactivity. Keep every frame and the same endpoint.
                 # Apply before both streaming and final recognition so only
                 # identical PCM can reuse a provisional result.
-                if (self.phrase_grace and voiced >= 60 and self.quiet >= 4
-                        and level <= 36 and audioop.max(frame,2) <= 160):
+                # For short commands retain the first 100 ms of the tail.
+                # Ignore only the faintest residual after that point.
+                long = voiced >= 60
+                if (self.phrase_grace and voiced >= 28 and self.quiet >= (4 if long else 6)
+                        and level <= (36 if long else 24)
+                        and audioop.max(frame,2) <= (160 if long else 108)):
                     self.samples[-1] = bytes(size)
                 if self.quiet >= limit or len(self.samples)-self.preroll >= 550:
                     audio = b''.join(self.samples)
@@ -77,7 +81,7 @@ class SpeechWindow:
                     self.hot = self.quiet = 0
                     self.preroll = 0
                     yield 'utterance',audio
-                elif self.on_progress and (len(self.samples)%4 == 0 or self.quiet == 3):
+                elif self.on_progress and (len(self.samples)%4 == 0 or self.quiet in (3,6)):
                     # Start work during the pause. The endpoint itself is unchanged.
                     remaining = limit-self.quiet if self.quiet >= 3 else 0
                     self.on_progress(self.samples, remaining)

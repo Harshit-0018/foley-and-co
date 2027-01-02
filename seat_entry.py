@@ -391,11 +391,11 @@ class SeatDecoder:
             self.stream_choices = False
             self.reader = None
             self.open = PartialTranscript(self.model)
-        # At 1.28 s of continuing audio, the Seat endpoint's remaining
+        # After 1.12 s of continuing audio, the Seat endpoint's remaining
         # silence will put the complete utterance over the short-model limit.
         # Start the wider search while the caller is still speaking.
         if (len(pcm) > self.SHORT_LIMIT or
-                (self.buffer and len(pcm) >= 40958 and not complete
+                (self.buffer and len(pcm) >= 35840 and not complete
                  and audioop.rms(self.buffer[-320:],2)>300)) and self.open.model is not self.model:
             self.open = PartialTranscript(self.model)
         # Extend a live pass only. Starting a new constrained decoder on
@@ -604,8 +604,8 @@ def unfinished(text):
     return bool(re.search(
         r"^(?:should|could|would|can|and|that|do|did) (?:you|i) (?:finish|stay|go|keep|take|catch|head)\b|"
         r"^(?:(?:should|could|can|do|would) )?we (?:finish|stay|go|keep|take|catch|head)\b|"
-        r"\b(?:train|home|stay|air|show|broadcasting|here) (?:wait|weight|white|way|wade|wide|weigh|actually)$|"
-        r"^(?:the |a )?(?:train|trade|drain|dream) (?:wait|weight|white|way|wade|wide|weigh)$",
+        r"\b(?:train|home|stay|air|show|broadcasting|here) (?:wait|weight|white|way|wade|wide|weigh|like|actually)$|"
+        r"^(?:the |a )?(?:train|trade|drain|dream) (?:wait|weight|white|way|wade|wide|weigh|like)$",
         normalize(text)))
 
 
@@ -695,6 +695,23 @@ def check_sentence(model, audio, text, reader=None):
     return reason_command(audio,text,reader) or longer_direction(model,audio,text)
 
 
+def bridge_dropout(audio):
+    """Remove one isolated 20 ms digital gap only from the verification copy."""
+    gaps = list(re.finditer(rb'\x00{320,}',audio.rstrip(b'\0')))
+    if len(gaps) != 1:
+        return audio
+    start, end = gaps[0].span()
+    start += start % 2
+    end -= end % 2
+    if end-start != 320 or start < 320 or end+320 > len(audio):
+        return audio
+    # Never trim a natural pause or low-level consonant. Require active
+    # speech on both sides of a single frame of exact zero samples.
+    if min(audioop.rms(audio[start-320:start],2),audioop.rms(audio[end:end+320],2)) <= 300:
+        return audio
+    return audio[:start]+audio[end:]
+
+
 def repair_fragment(model, audio, pcm, text, narrow):
     """Resolve a broken negative-sounding lead only with full competing readings."""
     if (not 16000 <= len(pcm) <= 96000 or not re.fullmatch(r"no [a-z' ]+",text)
@@ -713,7 +730,8 @@ def repair_fragment(model, audio, pcm, text, narrow):
         try:
             reader = seat_rescue.decoder(options,revision_only=True)
             rates = (17200,18000) if paused else (19200,21000)
-            if all(seat_rescue.read(reader,audio,rate) == narrow for rate in rates):
+            check = audio if paused else bridge_dropout(audio)
+            if all(seat_rescue.read(reader,check,rate) == narrow for rate in rates):
                 return narrow
         except (ImportError, RuntimeError, OSError, ValueError):
             pass
@@ -742,6 +760,12 @@ def seat_voice(call, listener, audio):
         else:
             raw, narrow = listener.transcribe(base64.b64encode(pcm).decode()), None
         text = raw.lower().strip(' .!,')
+        # Handle operating questions before the short choice vocabulary
+        # can reinterpret them. Never act on a spoken request to erase.
+        if text:
+            guidance = seat_replies.studio_help(call,normalize(text))
+            if guidance:
+                return call.say(guidance)
         if isinstance(listener, Listener):
             if call.cue and unfinished(text):
                 return call.say(CLARIFY)
